@@ -106,28 +106,6 @@ void run8_mc_proton_correlations_selfexcl( std::string list, std::string str_eff
   auto p_pca_builder = CorrectorBuilder<NHARM>( p_pca_container );
   sampled_d = sampled_d.Define( "pca_proton", p_pca_builder.IssueUVectorCorrector<uvector_t, float, ROOT::VecOps::RVec<float>, ROOT::VecOps::RVec<float> >(), { "ini_proton", "centrality", "trProtonY", "trPt" } );
 
-  // For each track, the efficiency-weighted average of all other corrected
-  // u-vectors:
-  //   P_{-i} = (W P - w_i u_i)/(W - w_i).
-  const auto p_excl_harmonics = std::vector<size_t>{ 1 };
-  DefineVector( sampled_d, "P_excl",
-    u_vector_excluding_self<uvector_t, std::vector<double>>(p_excl_harmonics),
-    std::vector<std::string>{"pca_proton", "trProtonWeight"} );
-
-  sampled_d = sampled_d.Define( "P_excl_sq",
-    []( const uvector_t& vec_p ){
-      std::vector<double> vec_sq;
-      vec_sq.reserve( vec_p.size() );
-      for( const auto& q : vec_p ){
-        const auto it = q.find( 1 );
-        if( it != q.end() )
-          vec_sq.push_back( it->second.x * it->second.x + it->second.y * it->second.y );
-        else
-          vec_sq.push_back( 0. );
-      }
-      return vec_sq;
-    }, { "P_excl" } );
-
   // Alias of the corrected u-vector for the centrality-only correlations.
   auto uvector_copy = []( const uvector_t& vec_u ){ return vec_u; };
   sampled_d = sampled_d.Define( "pca_proton_c", uvector_copy, { "pca_proton" } );
@@ -191,18 +169,23 @@ void run8_mc_proton_correlations_selfexcl( std::string list, std::string str_eff
     .AddCorrelation( CovarianceDecorator<qvector_t>{ "Tpos", { 1 } }, qvector_weight, qvector_axes, Qn::Stat::WeightType::REFERENCE)
     .AddCorrelation( CovarianceDecorator<qvector_t>{ "Tneg", { 1 } }, qvector_weight, qvector_axes, Qn::Stat::WeightType::REFERENCE)
 
-    // Centrality-only correlations for the self-exclusion solve.
+    // Centrality-only correlations for the cumulant analysis.
     .AddCorrelation( CorrelationDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton_c", "F1"}, {1, 1} }, proton_weight, qvector_axes)
     .AddCorrelation( CorrelationDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton_c", "F2"}, {1, 1} }, proton_weight, qvector_axes)
     .AddCorrelation( CorrelationDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton_c", "F3"}, {1, 1} }, proton_weight, qvector_axes)
     .AddCorrelation( CorrelationDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton_c", "psi_rp"}, {1, 1} }, proton_weight, qvector_axes)
-    .AddCorrelation( CorrelationDecorator<uvector_t, uvector_t>{ std::vector<std::string>{"pca_proton_c", "P_excl"}, {1, 1} }, proton_weight, qvector_axes)
 
-    .AddCorrelation( CorrelationDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"P_excl", "F1"}, {1, 1} }, proton_weight, qvector_axes)
-    .AddCorrelation( CorrelationDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"P_excl", "F2"}, {1, 1} }, proton_weight, qvector_axes)
-    .AddCorrelation( CorrelationDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"P_excl", "F3"}, {1, 1} }, proton_weight, qvector_axes)
-    .AddCorrelation( CorrelationDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"P_excl", "psi_rp"}, {1, 1} }, proton_weight, qvector_axes)
-    .AddVectorCorrelation( "P_excl_sq", proton_weight, qvector_axes )
+
+    // Moments of X = u . F_i for the cumulant analysis.
+    .AddCorrelation( CorrelationPowerDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton_c", "F1"}, {1, 1}, 2 }, proton_weight, qvector_axes)
+    .AddCorrelation( CorrelationPowerDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton_c", "F1"}, {1, 1}, 3 }, proton_weight, qvector_axes)
+    .AddCorrelation( CorrelationPowerDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton_c", "F1"}, {1, 1}, 4 }, proton_weight, qvector_axes)
+    .AddCorrelation( CorrelationPowerDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton_c", "F2"}, {1, 1}, 2 }, proton_weight, qvector_axes)
+    .AddCorrelation( CorrelationPowerDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton_c", "F2"}, {1, 1}, 3 }, proton_weight, qvector_axes)
+    .AddCorrelation( CorrelationPowerDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton_c", "F2"}, {1, 1}, 4 }, proton_weight, qvector_axes)
+    .AddCorrelation( CorrelationPowerDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton_c", "F3"}, {1, 1}, 2 }, proton_weight, qvector_axes)
+    .AddCorrelation( CorrelationPowerDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton_c", "F3"}, {1, 1}, 3 }, proton_weight, qvector_axes)
+    .AddCorrelation( CorrelationPowerDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton_c", "F3"}, {1, 1}, 4 }, proton_weight, qvector_axes)
 
     .AddCorrelation( CorrelationDecorator<qvector_t, qvector_t>{ std::vector<std::string>{"F1", "psi_rp"}, {1, 1} }, qvector_weight, qvector_axes, Qn::Stat::WeightType::REFERENCE)
     .AddCorrelation( CorrelationDecorator<qvector_t, qvector_t>{ std::vector<std::string>{"F2", "psi_rp"}, {1, 1} }, qvector_weight, qvector_axes, Qn::Stat::WeightType::REFERENCE)
@@ -235,13 +218,11 @@ void run8_mc_proton_correlations_selfexcl( std::string list, std::string str_eff
   histo2d.push_back( sampled_d.Histo2D( {"h2_fhcal_x_y_f2", ";x (cm); y (cm)", 200, -100., 100., 200, -100., 100. }, "fhcalModX", "fhcalModY", "F2w" ) );
   histo2d.push_back( sampled_d.Histo2D( {"h2_fhcal_x_y_f3", ";x (cm); y (cm)", 200, -100., 100., 200, -100., 100. }, "fhcalModX", "fhcalModY", "F3w" ) );
 
-  auto file_out = std::unique_ptr<TFile, std::function<void(TFile*)> >{ TFile::Open( "corr_selfexcl_pca.root", "RECREATE"), [](auto f){ f->Close(); } };
+  auto file_out = std::unique_ptr<TFile, std::function<void(TFile*)> >{ TFile::Open( "corr_cumulants.root", "RECREATE"), [](auto f){ f->Close(); } };
   handler.DumpCorrelations( file_out.get() );
   file_out->cd();
   file_out->mkdir("qa");
   file_out->cd("qa");
-  auto p_excl_source = new TNamed( "P_excl_source", "pca_proton_trProtonWeight" );
-  p_excl_source->Write();
   std::for_each( histo1d.begin(), histo1d.end(), []( auto h1 ){ h1->Write(); } );
   std::for_each( histo2d.begin(), histo2d.end(), []( auto h1 ){ h1->Write(); } );
 
