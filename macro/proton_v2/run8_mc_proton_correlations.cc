@@ -6,12 +6,10 @@
 #include <cassert>
 #include <cmath>
 #include <cstddef>
-#include <cstdint>
 #include <exception>
 #include <limits>
 #include <memory>
 #include <numeric>
-#include <random>
 #include <vector>
 #include <functional>
 
@@ -24,23 +22,6 @@
 #include "bmn_env.h"
 #include "vector_generators.h"
 #include "corrections.h"
-
-namespace {
-
-// SplitMix64 finalizer.  Used to build deterministic per-track random
-// numbers for the proton-subsampling scan.
-inline std::uint64_t mix_hash( std::uint64_t x ){
-  x += 0x9e3779b97f4a7c15ULL;
-  x = ( x ^ ( x >> 30 ) ) * 0xbf58476d1ce4e5b9ULL;
-  x = ( x ^ ( x >> 27 ) ) * 0x94d049bb133111ebULL;
-  return x ^ ( x >> 31 );
-}
-
-inline double uniform_from_hash( std::uint64_t x ){
-  return static_cast<double>( mix_hash( x ) >> 11 ) * 0x1.0p-53;
-}
-
-}  // namespace
 
 void run8_mc_proton_correlations( std::string list, std::string str_effieciency_file, std::string str_calib_file ){
 
@@ -89,67 +70,6 @@ void run8_mc_proton_correlations( std::string list, std::string str_effieciency_
   sampled_d = sampled_d.Define( "F2phi", subevent_centered_phi(f2_mod), { "fhcalModId", "fhcalModX", "fhcalModY" } );
   sampled_d = sampled_d.Define( "F3phi", subevent_centered_phi(f3_mod), { "fhcalModId", "fhcalModX", "fhcalModY" } );
 
-  // Q-vector from all protons, weighted with pT.
-  sampled_d = sampled_d.Define( "trProtonPtW",
-    []( const ROOT::VecOps::RVec<float>& vec_pT, const std::vector<int>& vec_is_proton ){
-      std::vector<double> vec_w;
-      const auto n = std::min( vec_pT.size(), vec_is_proton.size() );
-      vec_w.reserve( n );
-      for( size_t i=0; i<n; ++i )
-        vec_w.push_back( vec_pT[i] * vec_is_proton[i] );
-      return vec_w;
-    }, { "trPt", "trIsProton" } );
-
-  // Deterministic per-track random numbers for the proton-subsampling scan.
-  // The hash is built from the event content (centrality, track multiplicity,
-  // sums of pT and of the track direction) and from the track index, so every
-  // bootstrap replica of an event receives exactly the same proton subsets.
-  // It does not depend on any bootstrap column.  Subsets are nested:
-  // f25 is contained in f50, and f50 in f75.
-  sampled_d = sampled_d.Define( "protonSubsetU",
-    []( float centrality,
-        const ROOT::VecOps::RVec<float>& vec_pT,
-        const std::vector<float>& vec_phi ){
-      const auto n = std::min( vec_pT.size(), vec_phi.size() );
-      auto pT_sum = 0.0;
-      auto phi_cos = 0.0;
-      auto phi_sin = 0.0;
-      for( size_t i=0; i<n; ++i ){
-        pT_sum += vec_pT[i];
-        phi_cos += std::cos( vec_phi[i] );
-        phi_sin += std::sin( vec_phi[i] );
-      }
-      auto base = mix_hash( static_cast<std::uint64_t>( std::llround( centrality * 1e3 ) )
-                            + 0x9e3779b97f4a7c15ULL );
-      base ^= mix_hash( static_cast<std::uint64_t>( n ) + 0x517cc1b727220a95ULL );
-      base ^= mix_hash( static_cast<std::uint64_t>( std::llround( pT_sum * 1e6 ) )
-                        + 0x2545f4914f6cdd1dULL );
-      base ^= mix_hash( static_cast<std::uint64_t>( std::llround( ( phi_cos + 2. ) * 1e6 ) ) );
-      base ^= mix_hash( static_cast<std::uint64_t>( std::llround( ( phi_sin + 2. ) * 1e6 ) ) );
-      auto vec_u = std::vector<double>( n );
-      for( size_t i=0; i<n; ++i )
-        vec_u[i] = uniform_from_hash( base ^ mix_hash( i + 1 ) );
-      return vec_u;
-    }, { "centrality", "trPt", "trPhi" } );
-
-  // Bernoulli proton acceptance for the fraction scan.  The per-track random
-  // numbers are nested, so the f25 subset is contained in f50, and f50 in f75.
-  auto mask_proton_weight = []( double fraction ){
-    return [fraction]( const std::vector<double>& vec_u, const std::vector<double>& vec_w ){
-      auto vec_out = vec_w;
-      const auto n = std::min( vec_u.size(), vec_w.size() );
-      for( size_t i=0; i<n; ++i ){
-        if( !( vec_u[i] < fraction ) )
-          vec_out[i] = 0.;
-      }
-      return vec_out;
-    };
-  };
-
-  sampled_d = sampled_d.Define( "trProtonWeight_f25", mask_proton_weight( 0.25 ), { "protonSubsetU", "trProtonWeight" } );
-  sampled_d = sampled_d.Define( "trProtonWeight_f50", mask_proton_weight( 0.50 ), { "protonSubsetU", "trProtonWeight" } );
-  sampled_d = sampled_d.Define( "trProtonWeight_f75", mask_proton_weight( 0.75 ), { "protonSubsetU", "trProtonWeight" } );
-
   DefineVector( sampled_d, "ini_F1", q_vector< std::vector<float>, std::vector<double> >(harmonics_q), std::vector<std::string>{"F1phi", "F1w"} );
   DefineVector( sampled_d, "ini_F2", q_vector< std::vector<float>, std::vector<double> >(harmonics_q), std::vector<std::string>{"F2phi", "F2w"} );
   DefineVector( sampled_d, "ini_F3", q_vector< std::vector<float>, std::vector<double> >(harmonics_q), std::vector<std::string>{"F3phi", "F3w"} );
@@ -160,35 +80,11 @@ void run8_mc_proton_correlations( std::string list, std::string str_effieciency_
   DefineVector(sampled_d, "ini_proton", u_vector< std::vector<float> >( harmonics ), std::vector<std::string>{"trPhi"s} );
   DefineVector( sampled_d, "psi_rp", psi_rp_vector< double >( harmonics ), std::vector<std::string>{"psiRP"s} );
 
-  // Per-proton pT fraction: pT / sum(pT of all protons).
-  sampled_d = sampled_d.Define( "protonPtFrac",
-    []( const std::vector<double>& vec_pT ){
-      const auto n = vec_pT.size();
-      auto vec_fraction = std::vector<double>{};
-      vec_fraction.reserve(n);
-      auto sum_proton_pT = std::accumulate( vec_pT.begin(), vec_pT.end(), 0.0 );
-      if( sum_proton_pT <= 0. )
-        return std::vector<double>( n, 0.0 );
-      for( auto pT : vec_pT ){
-        vec_fraction.push_back( pT / sum_proton_pT );
-      }
-      return vec_fraction;
-    }, { "trProtonPtW" } );
-
   auto calib_file = std::unique_ptr<TFile, std::function<void(TFile*)> >{ TFile::Open( str_calib_file.c_str(), "READ"), [](auto f){ f->Close(); } };
   auto [vec_pca_mean, vec_pca_cov] = ReadMeanCov<NHARM>("proton", calib_file.get());
   auto p_pca_container = MakeCorrectionContainer<NHARM>( vec_pca_mean, vec_pca_cov, PrincipalComponents<NHARM>{}, 0.99 );
   auto p_pca_builder = CorrectorBuilder<NHARM>( p_pca_container );
   sampled_d = sampled_d.Define( "pca_proton", p_pca_builder.IssueUVectorCorrector<uvector_t, float, ROOT::VecOps::RVec<float>, ROOT::VecOps::RVec<float> >(), { "ini_proton", "centrality", "trProtonY", "trPt" } );
-
-  // Explicit copies of the corrected u-vector for the fraction scan.  The
-  // fraction itself enters only through the per-track weight; these names
-  // keep the new centrality-only correlations separate from the 3D ones.
-  auto uvector_copy = []( const uvector_t& vec_u ){ return vec_u; };
-  sampled_d = sampled_d.Define( "pca_proton_f100", uvector_copy, { "pca_proton" } );
-  sampled_d = sampled_d.Define( "pca_proton_f25", uvector_copy, { "pca_proton" } );
-  sampled_d = sampled_d.Define( "pca_proton_f50", uvector_copy, { "pca_proton" } );
-  sampled_d = sampled_d.Define( "pca_proton_f75", uvector_copy, { "pca_proton" } );
 
   auto [vec_f1_mean, vec_f1_cov] = ReadMeanCov<2*Q_NHARM>("F1", calib_file.get());
   auto f1_correction_container = MakeCorrectionContainer<Q_NHARM>( vec_f1_mean, vec_f1_cov, TwistRescale<Q_NHARM>{}, 0.005 );
@@ -232,9 +128,6 @@ void run8_mc_proton_correlations( std::string list, std::string str_effieciency_
   };
 
   auto proton_weight = Weight<std::vector<double>>{ "trProtonWeight" };
-  auto proton_weight_f25 = Weight<std::vector<double>>{ "trProtonWeight_f25" };
-  auto proton_weight_f50 = Weight<std::vector<double>>{ "trProtonWeight_f50" };
-  auto proton_weight_f75 = Weight<std::vector<double>>{ "trProtonWeight_f75" };
   auto qvector_weight = Weight<double>{ "One" };
 
   auto begin = std::chrono::steady_clock::now();
@@ -244,7 +137,6 @@ void run8_mc_proton_correlations( std::string list, std::string str_effieciency_
     .AddCorrelation( MeansDecorator<uvector_t>{ "pca_proton", { 1, 2 } }, proton_weight, proton_axes)
     .AddCorrelation( CovarianceDecorator<uvector_t>{ "pca_proton", { 1, 2 } }, proton_weight, proton_axes)
     .AddCorrelation( CorrelationDecorator<uvector_t, uvector_t>{ std::vector<std::string>{ "pca_proton", "ini_proton" }, { 1, 1 } }, proton_weight, proton_axes)
-    .AddVectorCorrelation( "protonPtFrac", proton_weight, proton_axes )
 
     .AddCorrelation( CorrelationDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton", "psi_rp"}, {1, 1} }, proton_weight, proton_axes)
     .AddCorrelation( CorrelationDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton", "psi_rp"}, {2, 2} }, proton_weight, proton_axes)
@@ -273,29 +165,20 @@ void run8_mc_proton_correlations( std::string list, std::string str_effieciency_
     .AddCorrelation( CovarianceDecorator<qvector_t>{ "Tpos", { 1 } }, qvector_weight, qvector_axes, Qn::Stat::WeightType::REFERENCE)
     .AddCorrelation( CovarianceDecorator<qvector_t>{ "Tneg", { 1 } }, qvector_weight, qvector_axes, Qn::Stat::WeightType::REFERENCE)
 
-    // Proton u-vector vs F and psi with the fraction-sampled weights,
-    // integrated over y and pT: only the centrality axis.  The pca_proton_f*
-    // columns are copies of pca_proton; the fraction enters through the
-    // per-track weight column.
-    .AddCorrelation( CorrelationDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton_f100", "F1"}, {1, 1} }, proton_weight, qvector_axes)
-    .AddCorrelation( CorrelationDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton_f100", "F2"}, {1, 1} }, proton_weight, qvector_axes)
-    .AddCorrelation( CorrelationDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton_f100", "F3"}, {1, 1} }, proton_weight, qvector_axes)
-    .AddCorrelation( CorrelationDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton_f100", "psi_rp"}, {1, 1} }, proton_weight, qvector_axes)
+    // Moments for Cov(u_y F_i,y, F_i,y^2) on the proton axes
+    // (centrality, y, pT).
+    .AddCorrelation( CorrelationMixedPowerDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton", "F1"}, {1, 1}, {1, 3} }, proton_weight, proton_axes)
+    .AddCorrelation( CorrelationMixedPowerDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton", "F2"}, {1, 1}, {1, 3} }, proton_weight, proton_axes)
+    .AddCorrelation( CorrelationMixedPowerDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton", "F3"}, {1, 1}, {1, 3} }, proton_weight, proton_axes)
 
-    .AddCorrelation( CorrelationDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton_f25", "F1"}, {1, 1} }, proton_weight_f25, qvector_axes)
-    .AddCorrelation( CorrelationDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton_f25", "F2"}, {1, 1} }, proton_weight_f25, qvector_axes)
-    .AddCorrelation( CorrelationDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton_f25", "F3"}, {1, 1} }, proton_weight_f25, qvector_axes)
-    .AddCorrelation( CorrelationDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton_f25", "psi_rp"}, {1, 1} }, proton_weight_f25, qvector_axes)
-
-    .AddCorrelation( CorrelationDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton_f50", "F1"}, {1, 1} }, proton_weight_f50, qvector_axes)
-    .AddCorrelation( CorrelationDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton_f50", "F2"}, {1, 1} }, proton_weight_f50, qvector_axes)
-    .AddCorrelation( CorrelationDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton_f50", "F3"}, {1, 1} }, proton_weight_f50, qvector_axes)
-    .AddCorrelation( CorrelationDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton_f50", "psi_rp"}, {1, 1} }, proton_weight_f50, qvector_axes)
-
-    .AddCorrelation( CorrelationDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton_f75", "F1"}, {1, 1} }, proton_weight_f75, qvector_axes)
-    .AddCorrelation( CorrelationDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton_f75", "F2"}, {1, 1} }, proton_weight_f75, qvector_axes)
-    .AddCorrelation( CorrelationDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton_f75", "F3"}, {1, 1} }, proton_weight_f75, qvector_axes)
-    .AddCorrelation( CorrelationDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton_f75", "psi_rp"}, {1, 1} }, proton_weight_f75, qvector_axes)
+    // F_i,y^2 and F_i,y^4 per proton.  The u-vector power is zero, so the
+    // correlation is a proton-level copy of the event-level F moment.
+    .AddCorrelation( CorrelationMixedPowerDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton", "F1"}, {1, 1}, {0, 2} }, proton_weight, proton_axes)
+    .AddCorrelation( CorrelationMixedPowerDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton", "F2"}, {1, 1}, {0, 2} }, proton_weight, proton_axes)
+    .AddCorrelation( CorrelationMixedPowerDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton", "F3"}, {1, 1}, {0, 2} }, proton_weight, proton_axes)
+    .AddCorrelation( CorrelationMixedPowerDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton", "F1"}, {1, 1}, {0, 4} }, proton_weight, proton_axes)
+    .AddCorrelation( CorrelationMixedPowerDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton", "F2"}, {1, 1}, {0, 4} }, proton_weight, proton_axes)
+    .AddCorrelation( CorrelationMixedPowerDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton", "F3"}, {1, 1}, {0, 4} }, proton_weight, proton_axes)
 
     .AddCorrelation( CorrelationDecorator<qvector_t, qvector_t>{ std::vector<std::string>{"F1", "psi_rp"}, {1, 1} }, qvector_weight, qvector_axes, Qn::Stat::WeightType::REFERENCE)
     .AddCorrelation( CorrelationDecorator<qvector_t, qvector_t>{ std::vector<std::string>{"F2", "psi_rp"}, {1, 1} }, qvector_weight, qvector_axes, Qn::Stat::WeightType::REFERENCE)
