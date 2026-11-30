@@ -499,6 +499,70 @@ private:
   size_t power_{1};
 };
 
+// Correlation with a different power for each vector.
+// Example: { "pca_proton_c", "F1" } with powers {1, 3} gives
+// u_y * F1_y^3, which is needed for Cov(u_y F1_y, F1_y^2).
+template<typename First, typename... Args>
+class CorrelationMixedPowerDecorator{
+public:
+  using First_t = First;
+  CorrelationMixedPowerDecorator( std::vector<std::string> vector_names,
+                                  std::vector<size_t> harmonics,
+                                  std::vector<size_t> powers ) :
+    vector_names_(std::move(vector_names)),
+    harmonics_(std::move(harmonics)),
+    powers_(std::move(powers)) {
+      assert(std::size(vector_names_) == std::size(harmonics_));
+      assert(std::size(vector_names_) == std::size(powers_));
+    }
+  template<typename DF>
+  auto operator()( DF& df ) const -> std::vector<std::string> {
+    auto general_correlation_name = std::string{};
+    std::for_each( vector_names_.begin(), vector_names_.end(), [&general_correlation_name]( const auto& name ) mutable { general_correlation_name.append(name).append("_"); } );
+    auto vec_components = std::vector< std::vector< AnyComponent > >{ std::vector< AnyComponent >{} };
+    auto vec_corr_names = std::vector< std::string >{ general_correlation_name };
+    for( size_t i=0; i<vector_names_.size(); ++i ){
+      auto upd_vec_corr_names = std::vector<std::string>{};
+      auto upd_vec_components = std::vector< std::vector< AnyComponent > >{};
+      for( auto j=0; j < vec_corr_names.size(); ++j ){
+        upd_vec_corr_names.push_back( vec_corr_names[j]+"x"+std::to_string(harmonics_[i]) );
+        upd_vec_corr_names.push_back( vec_corr_names[j]+"y"+std::to_string(harmonics_[i]) );
+
+        auto curr_component_layout = vec_components.at(j);
+        curr_component_layout.push_back( AnyComponent(x_pow{powers_[i]}, harmonics_[i]) );
+        upd_vec_components.emplace_back( curr_component_layout );
+        curr_component_layout = vec_components.at(j);
+        curr_component_layout.push_back( AnyComponent(y_pow{powers_[i]}, harmonics_[i]) );
+        upd_vec_components.emplace_back( curr_component_layout );
+      }
+      vec_corr_names = std::move(upd_vec_corr_names);
+      vec_components = std::move(upd_vec_components);
+    }
+
+    for( auto& name : vec_corr_names ){
+      for( auto power : powers_ )
+        name.append( "_p" ).append( std::to_string( power ) );
+    }
+
+    if constexpr( std::is_same_v<qvector_t, First> ){
+      for( auto i=size_t{0}; i<vec_corr_names.size(); ++i ){
+        df = df.Define( vec_corr_names[i], Correlator<double, First, Args...>{ vec_components[i] }, vector_names_ );
+        std::cout << "Q-vector mixed power correlation added: " << vec_corr_names[i] << "\n";
+      }
+    } else {
+      for( auto i=size_t{0}; i<vec_corr_names.size(); ++i ){
+        df = df.Define( vec_corr_names[i], Correlator< std::vector<double>, First, Args...>{ vec_components[i] }, vector_names_ );
+        std::cout << "u- and Q-vector mixed power correlation added: " << vec_corr_names[i] << "\n";
+      }
+    }
+    return vec_corr_names;
+  }
+private:
+  std::vector<std::string> vector_names_{};
+  std::vector<size_t> harmonics_{};
+  std::vector<size_t> powers_{};
+};
+
 template<typename First>
 class MeansDecorator{
 public:

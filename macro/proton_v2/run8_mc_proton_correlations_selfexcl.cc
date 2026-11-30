@@ -187,6 +187,22 @@ void run8_mc_proton_correlations_selfexcl( std::string list, std::string str_eff
     .AddCorrelation( CorrelationPowerDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton_c", "F3"}, {1, 1}, 3 }, proton_weight, qvector_axes)
     .AddCorrelation( CorrelationPowerDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton_c", "F3"}, {1, 1}, 4 }, proton_weight, qvector_axes)
 
+    // Mixed moments < u_y F_i,y^3 > needed for Cov(u_y F_i,y, F_i,y^2).
+    .AddCorrelation( CorrelationMixedPowerDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton_c", "F1"}, {1, 1}, {1, 3} }, proton_weight, qvector_axes)
+    .AddCorrelation( CorrelationMixedPowerDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton_c", "F2"}, {1, 1}, {1, 3} }, proton_weight, qvector_axes)
+    .AddCorrelation( CorrelationMixedPowerDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton_c", "F3"}, {1, 1}, {1, 3} }, proton_weight, qvector_axes)
+
+    // Fourth moments < F_i,y^4 > needed for Var(F_i,y^2).
+    .AddCorrelation( CorrelationPowerDecorator<qvector_t>{ std::vector<std::string>{"F1"}, {1}, 4 }, qvector_weight, qvector_axes, Qn::Stat::WeightType::REFERENCE)
+    .AddCorrelation( CorrelationPowerDecorator<qvector_t>{ std::vector<std::string>{"F2"}, {1}, 4 }, qvector_weight, qvector_axes, Qn::Stat::WeightType::REFERENCE)
+    .AddCorrelation( CorrelationPowerDecorator<qvector_t>{ std::vector<std::string>{"F3"}, {1}, 4 }, qvector_weight, qvector_axes, Qn::Stat::WeightType::REFERENCE)
+
+    // Mixed true-RP moments < Psi_y F_i,y^3 > needed for the flow part of
+    // Cov(u_y F_i,y, F_i,y^2) in MC.
+    .AddCorrelation( CorrelationMixedPowerDecorator<qvector_t, qvector_t>{ std::vector<std::string>{"psi_rp", "F1"}, {1, 1}, {1, 3} }, qvector_weight, qvector_axes, Qn::Stat::WeightType::REFERENCE)
+    .AddCorrelation( CorrelationMixedPowerDecorator<qvector_t, qvector_t>{ std::vector<std::string>{"psi_rp", "F2"}, {1, 1}, {1, 3} }, qvector_weight, qvector_axes, Qn::Stat::WeightType::REFERENCE)
+    .AddCorrelation( CorrelationMixedPowerDecorator<qvector_t, qvector_t>{ std::vector<std::string>{"psi_rp", "F3"}, {1, 1}, {1, 3} }, qvector_weight, qvector_axes, Qn::Stat::WeightType::REFERENCE)
+
     .AddCorrelation( CorrelationDecorator<qvector_t, qvector_t>{ std::vector<std::string>{"F1", "psi_rp"}, {1, 1} }, qvector_weight, qvector_axes, Qn::Stat::WeightType::REFERENCE)
     .AddCorrelation( CorrelationDecorator<qvector_t, qvector_t>{ std::vector<std::string>{"F2", "psi_rp"}, {1, 1} }, qvector_weight, qvector_axes, Qn::Stat::WeightType::REFERENCE)
     .AddCorrelation( CorrelationDecorator<qvector_t, qvector_t>{ std::vector<std::string>{"F3", "psi_rp"}, {1, 1} }, qvector_weight, qvector_axes, Qn::Stat::WeightType::REFERENCE)
