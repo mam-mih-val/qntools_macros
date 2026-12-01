@@ -111,6 +111,27 @@ void run8_mc_proton_correlations( std::string list, std::string str_effieciency_
   auto tn_corr_builder = CorrectorBuilder<Q_NHARM>( tn_correction_container );
   sampled_d = sampled_d.Define( "Tneg", tn_corr_builder.IssueQVectorCorrector<qvector_t, float>(), { "ini_Tneg", "centrality" } );
 
+  // Proton weight for the Fy-binned check: keep the weight only for
+  // protons with pT > 0.4 GeV/c and y > 0.
+  sampled_d = sampled_d.Define( "trProtonWeight_y0_pT04",
+    []( const std::vector<double>& vec_w,
+        const ROOT::VecOps::RVec<float>& vec_pT,
+        const ROOT::VecOps::RVec<float>& vec_y ){
+      auto result = vec_w;
+      const auto n = std::min( { vec_w.size(), vec_pT.size(), vec_y.size() } );
+      for( size_t i=0; i<n; ++i ){
+        if( !( vec_pT[i] > 0.4 && vec_y[i] > 0.0 ) )
+          result[i] = 0.;
+      }
+      return result;
+    }, { "trProtonWeight", "trPt", "trProtonY" } );
+
+  // Aliases of the F-vectors for the Fy-binned correlations.
+  auto qvector_copy = []( const qvector_t& vec ){ return vec; };
+  sampled_d = sampled_d.Define( "F1_Fy", qvector_copy, { "F1" } );
+  sampled_d = sampled_d.Define( "F2_Fy", qvector_copy, { "F2" } );
+  sampled_d = sampled_d.Define( "F3_Fy", qvector_copy, { "F3" } );
+
   auto proton_axes = CorrelationAxes<float, ROOT::VecOps::RVec<float>, ROOT::VecOps::RVec<float>>{
     .axes_columns={ "centrality", "trProtonY", "trPt" },
     .axes=std::vector<Qn::AxisD>{
@@ -127,7 +148,30 @@ void run8_mc_proton_correlations( std::string list, std::string str_effieciency_
     }
   };
 
+  auto f1_fy_axes = CorrelationAxes<float, double>{
+    .axes_columns={ "centrality", "F1_y1" },
+    .axes=std::vector<Qn::AxisD>{
+      Qn::AxisD{ "centrality", 6, 0, 60 },
+      Qn::AxisD{ "Fy", 10, -0.5, 0.5 },
+    }
+  };
+  auto f2_fy_axes = CorrelationAxes<float, double>{
+    .axes_columns={ "centrality", "F2_y1" },
+    .axes=std::vector<Qn::AxisD>{
+      Qn::AxisD{ "centrality", 6, 0, 60 },
+      Qn::AxisD{ "Fy", 10, -0.5, 0.5 },
+    }
+  };
+  auto f3_fy_axes = CorrelationAxes<float, double>{
+    .axes_columns={ "centrality", "F3_y1" },
+    .axes=std::vector<Qn::AxisD>{
+      Qn::AxisD{ "centrality", 6, 0, 60 },
+      Qn::AxisD{ "Fy", 10, -0.5, 0.5 },
+    }
+  };
+
   auto proton_weight = Weight<std::vector<double>>{ "trProtonWeight" };
+  auto proton_weight_y0_pT04 = Weight<std::vector<double>>{ "trProtonWeight_y0_pT04" };
   auto qvector_weight = Weight<double>{ "One" };
 
   auto begin = std::chrono::steady_clock::now();
@@ -201,6 +245,12 @@ void run8_mc_proton_correlations( std::string list, std::string str_effieciency_
     .AddCorrelation( CovarianceDecorator<qvector_t>{ "F1", { 1 } }, qvector_weight, qvector_axes, Qn::Stat::WeightType::REFERENCE)
     .AddCorrelation( CovarianceDecorator<qvector_t>{ "F2", { 1 } }, qvector_weight, qvector_axes, Qn::Stat::WeightType::REFERENCE)
     .AddCorrelation( CovarianceDecorator<qvector_t>{ "F3", { 1 } }, qvector_weight, qvector_axes, Qn::Stat::WeightType::REFERENCE)
+
+    // Proton u-vector vs F_i, binned in the event-level F_i,y and using
+    // only protons with pT > 0.4 GeV/c and y > 0.
+    .AddCorrelation( CorrelationDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton", "F1_Fy"}, {1, 1} }, proton_weight_y0_pT04, f1_fy_axes)
+    .AddCorrelation( CorrelationDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton", "F2_Fy"}, {1, 1} }, proton_weight_y0_pT04, f2_fy_axes)
+    .AddCorrelation( CorrelationDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton", "F3_Fy"}, {1, 1} }, proton_weight_y0_pT04, f3_fy_axes)
 
     .AddCorrelation( CorrelationDecorator<qvector_t>{ std::vector<std::string>{"ini_F1"}, {1} }, qvector_weight, qvector_axes, Qn::Stat::WeightType::REFERENCE)
     .AddCorrelation( CorrelationDecorator<qvector_t>{ std::vector<std::string>{"ini_F2"}, {1} }, qvector_weight, qvector_axes, Qn::Stat::WeightType::REFERENCE)
