@@ -183,7 +183,16 @@ void run8_mc_proton_correlations_ME( std::string list, std::string str_effiecien
 
   // Materialize the mixed-event vectors once; all correlations then use the
   // same mixed-event partner for each event.
-  auto sampled_d_cached = sampled_d.Cache( { "F1ME", "F2ME", "F3ME" } );
+  auto sampled_d_cached = sampled_d.Cache( {
+    "centrality", "trProtonWeight", "trProtonY", "trPt",
+    "pca_proton", "ini_proton",
+    "F1", "F2", "F3", "F1ME", "F2ME", "F3ME",
+    "Tpos", "Tneg", "psi_rp",
+    "ini_F1", "ini_F2", "ini_F3",
+    "samples", "One",
+    "F1w", "F2w", "F3w",
+    "fhcalModId", "fhcalModE", "fhcalModX", "fhcalModY"
+  } );
 
   auto proton_axes = CorrelationAxes<float, ROOT::VecOps::RVec<float>, ROOT::VecOps::RVec<float>>{
     .axes_columns={ "centrality", "trProtonY", "trPt" },
@@ -198,16 +207,6 @@ void run8_mc_proton_correlations_ME( std::string list, std::string str_effiecien
     .axes_columns={ "centrality" },
     .axes=std::vector<Qn::AxisD>{
       Qn::AxisD{ "centrality", 6, 0, 60 },
-    }
-  };
-
-  auto fy_axes = CorrelationAxes<float, double, double, double>{
-    .axes_columns={ "centrality", "F1_y1", "F2_y1", "F3_y1" },
-    .axes=std::vector<Qn::AxisD>{
-      Qn::AxisD{ "centrality", 6, 0, 60 },
-      Qn::AxisD{ "F1y", 10, -0.5, 0.5 },
-      Qn::AxisD{ "F2y", 10, -0.5, 0.5 },
-      Qn::AxisD{ "F3y", 10, -0.5, 0.5 },
     }
   };
 
