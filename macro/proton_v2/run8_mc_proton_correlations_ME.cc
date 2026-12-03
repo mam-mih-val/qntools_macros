@@ -190,6 +190,7 @@ void run8_mc_proton_correlations_ME( std::string list, std::string str_effiecien
     "Tpos", "Tneg", "psi_rp",
     "ini_F1", "ini_F2", "ini_F3",
     "samples", "One",
+    "trProtonWeight_y0_pT04", "F1_Fy", "F2_Fy", "F3_Fy",
     "F1w", "F2w", "F3w",
     "fhcalModId", "fhcalModE", "fhcalModX", "fhcalModY"
   } );
