@@ -1,7 +1,9 @@
 //
-// Created by Misha on 3/7/2023.
+// Truth proton correlations with the FHCAL subevents.
 //
-
+// F1, F2 and F3 are built from the simulation q-vectors and corrected with
+// the twist/rescaling procedure, using the calibration file.
+//
 #include <algorithm>
 #include <cassert>
 #include <cmath>
@@ -9,9 +11,12 @@
 #include <exception>
 #include <limits>
 #include <memory>
-#include <random>
+#include <numeric>
 #include <vector>
 #include <functional>
+
+#include <TFileCollection.h>
+#include <THashList.h>
 
 #include <DataContainer.hpp>
 #include <QnDataFrame.hpp>
@@ -20,126 +25,142 @@
 #include "vector_generators.h"
 #include "corrections.h"
 
-void run8_sim_correlations( std::string list, std::string str_effieciency_file ){
+void run8_sim_correlations( std::string list,
+                            std::string str_effieciency_file,
+                            std::string str_calib_file ){
 
   std::cout << "starting execution" << std::endl;
 
-  auto proton_axes = std::vector<Qn::AxisD>{
-    Qn::AxisD{ "centrality", 6, 0, 60 },
-    Qn::AxisD{ "y", 6, 0.0, 1.2 },
-    Qn::AxisD{ "pT", 5, 0.0, 2.0 },
-  };
-  
-  auto qvector_axes = std::vector<Qn::AxisD>{
-    Qn::AxisD{ "centrality", 6, 0, 60 },
-  };
-
   constexpr size_t NHARM = 2;
-  auto harmonics = std::vector<size_t>(NHARM);
+  constexpr size_t Q_NHARM = 1;
+
+  auto f1_mod = std::vector<int>( 10 );
+  std::iota( f1_mod.begin(), f1_mod.end(), 45 );
+  auto f2_mod = std::vector<int>( 34 );
+  std::iota( f2_mod.begin(), f2_mod.end(), 1 );
+  auto f3_mod = std::vector<int>( 10 );
+  std::iota( f3_mod.begin(), f3_mod.end(), 35 );
+
+  auto harmonics = std::vector<size_t>( NHARM );
+  auto harmonics_q = std::vector<size_t>( Q_NHARM );
   std::iota( harmonics.begin(), harmonics.end(), 1 );
+  std::iota( harmonics_q.begin(), harmonics_q.end(), 1 );
 
-  std::unique_ptr<TFile> effieciency_file{TFile::Open( str_effieciency_file.c_str(), "READ" )};
-  TH3* efficiency_histo{nullptr};
-  
-  effieciency_file->GetObject("h3_efficiency_2212_good", efficiency_histo);
+  std::unique_ptr<TFile> effieciency_file{ TFile::Open( str_effieciency_file.c_str(), "READ" ) };
+  TH2* efficiency_histo{nullptr};
+
+  effieciency_file->GetObject( "h2_efficiency_2212_good", efficiency_histo );
   if( !efficiency_histo )
-    std::cerr << "Warning: No efficiency for both tof was found in file " << str_effieciency_file << "\n";
+    std::cerr << "Warning: No efficiency was found in " << str_effieciency_file << "\n";
 
-
-  TStopwatch timer;
-  timer.Start();
   std::string treename = "t";
   TFileCollection collection( "collection", "", list.c_str() );
   auto* chain = new TChain( treename.c_str() );
   chain->AddFileInfoList( collection.GetList() );
   ROOT::RDataFrame d( *chain );
   std::cout << "Preparing the RDF" << std::endl;
-  
-  auto dd = GenerateBmnExtendedTree(d, efficiency_histo);
 
-  auto sampled_d = Qn::Correlation::Resample(dd, 100);
+  auto dd = GenerateBmnExtendedTreeMC( d, efficiency_histo );
 
-  DefineVector( sampled_d, "sim_F1", q_vector< std::vector<float>, std::vector<double> >(harmonics), std::vector<std::string>{"simPhi", "simF1w"} );
-  DefineVector( sampled_d, "sim_F2", q_vector< std::vector<float>, std::vector<double> >(harmonics), std::vector<std::string>{"simPhi", "simF2w"} );
-  DefineVector( sampled_d, "sim_F3", q_vector< std::vector<float>, std::vector<double> >(harmonics), std::vector<std::string>{"simPhi", "simF3w"} );
-  
-  DefineVector(sampled_d, "tru_proton", u_vector< std::vector<float> >( harmonics ), std::vector<std::string>{"simPhi"s} );
-  DefineVector(sampled_d, "psi_rp", psi_rp_vector< double >( harmonics ), std::vector<std::string>{"psiRP"s} );
-  
-  auto p_psi_names = Define2PartCorrelation( sampled_d, CorrFunc2Part< uvector_t, qvector_t >{}, "tru_proton", "psi_rp", std::vector{ std::pair<size_t, size_t>{1, 1} } );
+  auto sampled_d = Qn::Correlation::Resample( dd, 100 );
 
-  auto p_f1_names = Define2PartCorrelation( sampled_d, CorrFunc2Part< uvector_t, qvector_t >{}, "tru_proton", "sim_F1", std::vector{ std::pair<size_t, size_t>{1, 1} } );
-  auto p_f2_names = Define2PartCorrelation( sampled_d, CorrFunc2Part< uvector_t, qvector_t >{}, "tru_proton", "sim_F2", std::vector{ std::pair<size_t, size_t>{1, 1} } );
-  auto p_f3_names = Define2PartCorrelation( sampled_d, CorrFunc2Part< uvector_t, qvector_t >{}, "tru_proton", "sim_F3", std::vector{ std::pair<size_t, size_t>{1, 1} } );
-  
-  auto f1_psi_names = Define2PartCorrelation( sampled_d, CorrFunc2Part< qvector_t, qvector_t >{}, "sim_F1", "psi_rp", std::vector{ std::pair<size_t, size_t>{1, 1} } );
-  auto f2_psi_names = Define2PartCorrelation( sampled_d, CorrFunc2Part< qvector_t, qvector_t >{}, "sim_F2", "psi_rp", std::vector{ std::pair<size_t, size_t>{1, 1} } );
-  auto f3_psi_names = Define2PartCorrelation( sampled_d, CorrFunc2Part< qvector_t, qvector_t >{}, "sim_F3", "psi_rp", std::vector{ std::pair<size_t, size_t>{1, 1} } );
+  sampled_d = sampled_d.Define( "F1w", fhcal_weight_generator( f1_mod ), { "fhcalModId", "fhcalModE" } );
+  sampled_d = sampled_d.Define( "F2w", fhcal_weight_generator( f2_mod ), { "fhcalModId", "fhcalModE" } );
+  sampled_d = sampled_d.Define( "F3w", fhcal_weight_generator( f3_mod ), { "fhcalModId", "fhcalModE" } );
 
-  auto p_psi_ptr = std::vector< ROOT::RDF::RResultPtr< Qn::DataContainerStatCollect > >{};
+  sampled_d = sampled_d.Define( "F1phi", subevent_centered_phi( f1_mod ), { "fhcalModId", "fhcalModX", "fhcalModY" } );
+  sampled_d = sampled_d.Define( "F2phi", subevent_centered_phi( f2_mod ), { "fhcalModId", "fhcalModX", "fhcalModY" } );
+  sampled_d = sampled_d.Define( "F3phi", subevent_centered_phi( f3_mod ), { "fhcalModId", "fhcalModX", "fhcalModY" } );
 
-  auto p_f1_ptr = std::vector< ROOT::RDF::RResultPtr< Qn::DataContainerStatCollect > >{};
-  auto p_f2_ptr = std::vector< ROOT::RDF::RResultPtr< Qn::DataContainerStatCollect > >{};
-  auto p_f3_ptr = std::vector< ROOT::RDF::RResultPtr< Qn::DataContainerStatCollect > >{};
-  
-  auto f1_psi_ptr = std::vector< ROOT::RDF::RResultPtr< Qn::DataContainerStatCollect > >{};
-  auto f2_psi_ptr = std::vector< ROOT::RDF::RResultPtr< Qn::DataContainerStatCollect > >{};
-  auto f3_psi_ptr = std::vector< ROOT::RDF::RResultPtr< Qn::DataContainerStatCollect > >{};
+  DefineVector( sampled_d, "ini_F1",
+    q_vector< std::vector<float>, std::vector<double> >( harmonics_q ),
+    std::vector<std::string>{ "F1phi", "F1w" } );
+  DefineVector( sampled_d, "ini_F2",
+    q_vector< std::vector<float>, std::vector<double> >( harmonics_q ),
+    std::vector<std::string>{ "F2phi", "F2w" } );
+  DefineVector( sampled_d, "ini_F3",
+    q_vector< std::vector<float>, std::vector<double> >( harmonics_q ),
+    std::vector<std::string>{ "F3phi", "F3w" } );
 
-  for( const auto& name : p_psi_names ){
-    p_psi_ptr.emplace_back(
-      sampled_d.Book< std::vector<double>, std::vector<int>,  ROOT::VecOps::RVec<ULong64_t>, float, ROOT::VecOps::RVec<float>, std::vector<float> >( CorrelationHelper(proton_axes), {name, "simIsProton", "samples", "centrality", "simProtonY", "simPt" } )
-    ); 
-  }
+  DefineVector( sampled_d, "tru_proton",
+    u_vector< std::vector<float> >( harmonics ),
+    std::vector<std::string>{ "simPhi" } );
+  DefineVector( sampled_d, "psi_rp",
+    psi_rp_vector< double >( harmonics ),
+    std::vector<std::string>{ "psiRP" } );
 
-  for( const auto& name : p_f1_names ){
-    p_f1_ptr.emplace_back(
-      sampled_d.Book< std::vector<double>, std::vector<int>,  ROOT::VecOps::RVec<ULong64_t>, float, ROOT::VecOps::RVec<float>, std::vector<float> >( CorrelationHelper(proton_axes), {name, "simIsProton", "samples", "centrality", "simProtonY", "simPt" } )
-    ); 
-  }
+  // Corrected FHCAL subevents: twist and rescaling.
+  auto calib_file = std::unique_ptr<TFile, std::function<void(TFile*)> >{
+    TFile::Open( str_calib_file.c_str(), "READ" ),
+    []( auto f ){ f->Close(); } };
 
-  for( const auto& name : p_f2_names ){
-    p_f2_ptr.emplace_back(
-      sampled_d.Book< std::vector<double>, std::vector<int>,  ROOT::VecOps::RVec<ULong64_t>, float, ROOT::VecOps::RVec<float>, std::vector<float> >( CorrelationHelper(proton_axes), {name, "simIsProton", "samples", "centrality", "simProtonY", "simPt" } )
-    ); 
-  }
+  auto [vec_f1_mean, vec_f1_cov] = ReadMeanCov<2*Q_NHARM>( "F1", calib_file.get() );
+  auto f1_correction_container = MakeCorrectionContainer<Q_NHARM>(
+    vec_f1_mean, vec_f1_cov, TwistRescale<Q_NHARM>{}, 0.005 );
+  auto f1_corr_builder = CorrectorBuilder<Q_NHARM>( f1_correction_container );
+  sampled_d = sampled_d.Define( "F1",
+    f1_corr_builder.IssueQVectorCorrector<qvector_t, float>(),
+    { "ini_F1", "centrality" } );
 
-  for( const auto& name : p_f3_names ){
-    p_f3_ptr.emplace_back(
-      sampled_d.Book< std::vector<double>, std::vector<int>,  ROOT::VecOps::RVec<ULong64_t>, float, ROOT::VecOps::RVec<float>, std::vector<float> >( CorrelationHelper(proton_axes), {name, "simIsProton", "samples", "centrality", "simProtonY", "simPt" } )
-    ); 
-  }
+  auto [vec_f2_mean, vec_f2_cov] = ReadMeanCov<2*Q_NHARM>( "F2", calib_file.get() );
+  auto f2_correction_container = MakeCorrectionContainer<Q_NHARM>(
+    vec_f2_mean, vec_f2_cov, TwistRescale<Q_NHARM>{}, 0.005 );
+  auto f2_corr_builder = CorrectorBuilder<Q_NHARM>( f2_correction_container );
+  sampled_d = sampled_d.Define( "F2",
+    f2_corr_builder.IssueQVectorCorrector<qvector_t, float>(),
+    { "ini_F2", "centrality" } );
 
-  for( const auto& name : f1_psi_names ){
-    f1_psi_ptr.emplace_back(
-      sampled_d.Book< double, double,  ROOT::VecOps::RVec<ULong64_t>, float>( CorrelationHelper(qvector_axes, 100, Qn::Stat::WeightType::REFERENCE), {name, "One", "samples", "centrality" } )
-    ); 
-  }
+  auto [vec_f3_mean, vec_f3_cov] = ReadMeanCov<2*Q_NHARM>( "F3", calib_file.get() );
+  auto f3_correction_container = MakeCorrectionContainer<Q_NHARM>(
+    vec_f3_mean, vec_f3_cov, TwistRescale<Q_NHARM>{}, 0.005 );
+  auto f3_corr_builder = CorrectorBuilder<Q_NHARM>( f3_correction_container );
+  sampled_d = sampled_d.Define( "F3",
+    f3_corr_builder.IssueQVectorCorrector<qvector_t, float>(),
+    { "ini_F3", "centrality" } );
 
-  for( const auto& name : f2_psi_names ){
-    f2_psi_ptr.emplace_back(
-      sampled_d.Book< double, double,  ROOT::VecOps::RVec<ULong64_t>, float>( CorrelationHelper(qvector_axes, 100, Qn::Stat::WeightType::REFERENCE), {name, "One", "samples", "centrality" } )
-    ); 
-  }
+  auto tru_proton_axes = CorrelationAxes<float, ROOT::VecOps::RVec<float>, ROOT::VecOps::RVec<float>>{
+    .axes_columns={ "centrality", "simProtonY", "simPt" },
+    .axes=std::vector<Qn::AxisD>{
+      Qn::AxisD{ "centrality", 6, 0, 60 },
+      Qn::AxisD{ "y", std::vector<double>{ 0, 0.2, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.2 } },
+      Qn::AxisD{ "pT", std::vector<double>{ 0, 0.2, 0.4, 0.5, 0.6, 0.8, 1.0, 1.5, 2.0 } },
+    }
+  };
 
-  for( const auto& name : f3_psi_names ){
-    f3_psi_ptr.emplace_back(
-      sampled_d.Book< double, double,  ROOT::VecOps::RVec<ULong64_t>, float>( CorrelationHelper(qvector_axes, 100, Qn::Stat::WeightType::REFERENCE), {name, "One", "samples", "centrality" } )
-    ); 
-  }
+  auto qvector_axes = CorrelationAxes<float>{
+    .axes_columns={ "centrality" },
+    .axes=std::vector<Qn::AxisD>{
+      Qn::AxisD{ "centrality", 6, 0, 60 },
+    }
+  };
 
-  auto file_out = std::unique_ptr<TFile, std::function<void(TFile*)> >{ TFile::Open( "corr.root", "RECREATE"), [](auto f){ f->Close(); } };
-  file_out->cd();
-  
-  std::for_each( p_psi_ptr.begin(), p_psi_ptr.end(), [i=0, &p_psi_names]( auto& p ) mutable { p->Write( p_psi_names.at(i).c_str() ); ++i; } );
-  std::for_each( p_f1_ptr.begin(), p_f1_ptr.end(), [i=0, &p_f1_names]( auto& p ) mutable { p->Write( p_f1_names.at(i).c_str() ); ++i; } );
-  std::for_each( p_f2_ptr.begin(), p_f2_ptr.end(), [i=0, &p_f2_names]( auto& p ) mutable { p->Write( p_f2_names.at(i).c_str() ); ++i; } );
-  std::for_each( p_f3_ptr.begin(), p_f3_ptr.end(), [i=0, &p_f3_names]( auto& p ) mutable { p->Write( p_f3_names.at(i).c_str() ); ++i; } );
-  
-  std::for_each( f1_psi_ptr.begin(), f1_psi_ptr.end(), [i=0, &f1_psi_names]( auto& p ) mutable { p->Write( f1_psi_names.at(i).c_str() ); ++i; } );
-  std::for_each( f2_psi_ptr.begin(), f2_psi_ptr.end(), [i=0, &f2_psi_names]( auto& p ) mutable { p->Write( f2_psi_names.at(i).c_str() ); ++i; } );
-  std::for_each( f3_psi_ptr.begin(), f3_psi_ptr.end(), [i=0, &f3_psi_names]( auto& p ) mutable { p->Write( f3_psi_names.at(i).c_str() ); ++i; } );
+  auto tru_proton_weight = Weight<std::vector<double>>{ "simIsPrimProton" };
+  auto qvector_weight = Weight<double>{ "One" };
 
-  auto n_events_filtered = *(dd.Count());
-  std::cout << "Number of filtered events: " << n_events_filtered << std::endl;
+  auto begin = std::chrono::steady_clock::now();
+
+  auto handler = CorrelationHandler{ sampled_d, 100 };
+  handler
+    .AddCorrelation( CorrelationDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"tru_proton", "psi_rp"}, {1, 1} }, tru_proton_weight, tru_proton_axes)
+
+    .AddCorrelation( CorrelationDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"tru_proton", "F1"}, {1, 1} }, tru_proton_weight, tru_proton_axes)
+    .AddCorrelation( CorrelationDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"tru_proton", "F2"}, {1, 1} }, tru_proton_weight, tru_proton_axes)
+    .AddCorrelation( CorrelationDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"tru_proton", "F3"}, {1, 1} }, tru_proton_weight, tru_proton_axes)
+
+    .AddCorrelation( CorrelationDecorator<qvector_t, qvector_t>{ std::vector<std::string>{"F1", "psi_rp"}, {1, 1} }, qvector_weight, qvector_axes, Qn::Stat::WeightType::REFERENCE)
+    .AddCorrelation( CorrelationDecorator<qvector_t, qvector_t>{ std::vector<std::string>{"F2", "psi_rp"}, {1, 1} }, qvector_weight, qvector_axes, Qn::Stat::WeightType::REFERENCE)
+    .AddCorrelation( CorrelationDecorator<qvector_t, qvector_t>{ std::vector<std::string>{"F3", "psi_rp"}, {1, 1} }, qvector_weight, qvector_axes, Qn::Stat::WeightType::REFERENCE)
+  ;
+
+  auto file_out = std::unique_ptr<TFile, std::function<void(TFile*)> >{
+    TFile::Open( "corr.root", "RECREATE" ),
+    []( auto f ){ f->Close(); } };
+  handler.DumpCorrelations( file_out.get() );
+
+  auto n_events_filtered = static_cast<double>(*( sampled_d.Count() )) / 1E+3;
+  auto end = std::chrono::steady_clock::now();
+  auto elapsed_s = std::chrono::duration_cast<std::chrono::seconds>( end - begin ).count();
+  auto speed = n_events_filtered / elapsed_s * 3600;
+  std::cout << "Elapsed time: " << elapsed_s << " sec" << std::endl;
+  std::cout << "Processing speed: " << std::setprecision(3) << speed << " kev/h" << std::endl;
 }
