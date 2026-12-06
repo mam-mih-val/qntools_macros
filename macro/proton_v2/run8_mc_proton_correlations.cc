@@ -268,6 +268,10 @@ void run8_mc_proton_correlations( std::string list, std::string str_effieciency_
   histo1d.push_back( sampled_d.Histo1D( {"h1_u1x_pca_p", ";x_{1}", 300, -1.5, 1.5 }, "pca_proton_x1", "trProtonWeight" ) );
   histo1d.push_back( sampled_d.Histo1D( {"h1_u1y_pca_p", ";y_{1}", 300, -1.5, 1.5 }, "pca_proton_y1", "trProtonWeight" ) );
   histo1d.push_back( sampled_d.Histo1D( {"h1_phi_pca_p", ";#phi", 350, -3.5, 3.5 }, "pca_proton_phi", "trProtonWeight" ) );
+  
+  histo1d.push_back( sampled_d.Histo1D( {"h1_uF1_pca_p", ";uFi", 1000, -5, 5.0 }, "pca_proton_F1_y1y1", "trProtonWeight" ) );
+  histo1d.push_back( sampled_d.Histo1D( {"h1_uF2_pca_p", ";uFi", 1000, -5, 5.0 }, "pca_proton_F2_y1y1", "trProtonWeight" ) );
+  histo1d.push_back( sampled_d.Histo1D( {"h1_uF3_pca_p", ";uFi", 1000, -5, 5.0 }, "pca_proton_F3_y1y1", "trProtonWeight" ) );
 
 
   histo2d.push_back( sampled_d.Histo2D( {"h2_fhcal_x_y_f1", ";x (cm); y (cm)", 200, -100., 100., 200, -100., 100. }, "fhcalModX", "fhcalModY", "F1w" ) );
