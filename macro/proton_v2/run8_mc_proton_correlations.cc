@@ -202,18 +202,33 @@ void run8_mc_proton_correlations( std::string list, std::string str_effieciency_
 
     // Moments for Cov(u_y F_i,y, F_i,y^2) on the proton axes
     // (centrality, y, pT).
-    .AddCorrelation( CorrelationMixedPowerDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton", "F1"}, {1, 1}, {1, 3} }, proton_weight, proton_axes)
-    .AddCorrelation( CorrelationMixedPowerDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton", "F2"}, {1, 1}, {1, 3} }, proton_weight, proton_axes)
-    .AddCorrelation( CorrelationMixedPowerDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton", "F3"}, {1, 1}, {1, 3} }, proton_weight, proton_axes)
+    .AddCorrelation( CorrelationMixedPowerDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton", "F1"}, {1, 1}, {2, 2} }, proton_weight, proton_axes)
+    .AddCorrelation( CorrelationMixedPowerDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton", "F2"}, {1, 1}, {2, 2} }, proton_weight, proton_axes)
+    .AddCorrelation( CorrelationMixedPowerDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton", "F3"}, {1, 1}, {2, 2} }, proton_weight, proton_axes)
 
-    // F_i,y^2 and F_i,y^4 per proton.  The u-vector power is zero, so the
-    // correlation is a proton-level copy of the event-level F moment.
-    .AddCorrelation( CorrelationMixedPowerDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton", "F1"}, {1, 1}, {0, 2} }, proton_weight, proton_axes)
-    .AddCorrelation( CorrelationMixedPowerDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton", "F2"}, {1, 1}, {0, 2} }, proton_weight, proton_axes)
-    .AddCorrelation( CorrelationMixedPowerDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton", "F3"}, {1, 1}, {0, 2} }, proton_weight, proton_axes)
-    .AddCorrelation( CorrelationMixedPowerDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton", "F1"}, {1, 1}, {0, 4} }, proton_weight, proton_axes)
-    .AddCorrelation( CorrelationMixedPowerDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton", "F2"}, {1, 1}, {0, 4} }, proton_weight, proton_axes)
-    .AddCorrelation( CorrelationMixedPowerDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton", "F3"}, {1, 1}, {0, 4} }, proton_weight, proton_axes)
+    .AddCorrelation( CorrelationMixedPowerDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton", "F1"}, {1, 1}, {3, 3} }, proton_weight, proton_axes)
+    .AddCorrelation( CorrelationMixedPowerDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton", "F2"}, {1, 1}, {3, 3} }, proton_weight, proton_axes)
+    .AddCorrelation( CorrelationMixedPowerDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton", "F3"}, {1, 1}, {3, 3} }, proton_weight, proton_axes)
+
+    .AddCorrelation( CorrelationMixedPowerDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton", "F1"}, {1, 1}, {4, 4} }, proton_weight, proton_axes)
+    .AddCorrelation( CorrelationMixedPowerDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton", "F2"}, {1, 1}, {4, 4} }, proton_weight, proton_axes)
+    .AddCorrelation( CorrelationMixedPowerDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton", "F3"}, {1, 1}, {4, 4} }, proton_weight, proton_axes)
+
+    .AddCorrelation( CorrelationMixedPowerDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton", "F1"}, {1, 1}, {5, 5} }, proton_weight, proton_axes)
+    .AddCorrelation( CorrelationMixedPowerDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton", "F2"}, {1, 1}, {5, 5} }, proton_weight, proton_axes)
+    .AddCorrelation( CorrelationMixedPowerDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton", "F3"}, {1, 1}, {5, 5} }, proton_weight, proton_axes)
+
+    .AddCorrelation( CorrelationMixedPowerDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton", "F1"}, {1, 1}, {6, 6} }, proton_weight, proton_axes)
+    .AddCorrelation( CorrelationMixedPowerDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton", "F2"}, {1, 1}, {6, 6} }, proton_weight, proton_axes)
+    .AddCorrelation( CorrelationMixedPowerDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton", "F3"}, {1, 1}, {6, 6} }, proton_weight, proton_axes)
+
+    .AddCorrelation( CorrelationMixedPowerDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton", "F1"}, {1, 1}, {7, 7} }, proton_weight, proton_axes)
+    .AddCorrelation( CorrelationMixedPowerDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton", "F2"}, {1, 1}, {7, 7} }, proton_weight, proton_axes)
+    .AddCorrelation( CorrelationMixedPowerDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton", "F3"}, {1, 1}, {7, 7} }, proton_weight, proton_axes)
+
+    .AddCorrelation( CorrelationMixedPowerDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton", "F1"}, {1, 1}, {8, 8} }, proton_weight, proton_axes)
+    .AddCorrelation( CorrelationMixedPowerDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton", "F2"}, {1, 1}, {8, 8} }, proton_weight, proton_axes)
+    .AddCorrelation( CorrelationMixedPowerDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton", "F3"}, {1, 1}, {8, 8} }, proton_weight, proton_axes)
 
     .AddCorrelation( CorrelationDecorator<qvector_t, qvector_t>{ std::vector<std::string>{"F1", "psi_rp"}, {1, 1} }, qvector_weight, qvector_axes, Qn::Stat::WeightType::REFERENCE)
     .AddCorrelation( CorrelationDecorator<qvector_t, qvector_t>{ std::vector<std::string>{"F2", "psi_rp"}, {1, 1} }, qvector_weight, qvector_axes, Qn::Stat::WeightType::REFERENCE)
@@ -269,9 +284,9 @@ void run8_mc_proton_correlations( std::string list, std::string str_effieciency_
   histo1d.push_back( sampled_d.Histo1D( {"h1_u1y_pca_p", ";y_{1}", 300, -1.5, 1.5 }, "pca_proton_y1", "trProtonWeight" ) );
   histo1d.push_back( sampled_d.Histo1D( {"h1_phi_pca_p", ";#phi", 350, -3.5, 3.5 }, "pca_proton_phi", "trProtonWeight" ) );
   
-  histo1d.push_back( sampled_d.Histo1D( {"h1_uF1_pca_p", ";uFi", 1000, -0.01, 0.01 }, "pca_proton_F1_y1y1", "trProtonWeight_y0_pT04" ) );
-  histo1d.push_back( sampled_d.Histo1D( {"h1_uF2_pca_p", ";uFi", 1000, -0.01, 0.01 }, "pca_proton_F2_y1y1", "trProtonWeight_y0_pT04" ) );
-  histo1d.push_back( sampled_d.Histo1D( {"h1_uF3_pca_p", ";uFi", 1000, -0.01, 0.01 }, "pca_proton_F3_y1y1", "trProtonWeight_y0_pT04" ) );
+  histo1d.push_back( sampled_d.Histo1D( {"h1_uF1_pca_p", ";uFi", 100000, -5., 5. }, "pca_proton_F1_y1y1", "trProtonWeight_y0_pT04" ) );
+  histo1d.push_back( sampled_d.Histo1D( {"h1_uF2_pca_p", ";uFi", 100000, -5., 5. }, "pca_proton_F2_y1y1", "trProtonWeight_y0_pT04" ) );
+  histo1d.push_back( sampled_d.Histo1D( {"h1_uF3_pca_p", ";uFi", 100000, -5., 5. }, "pca_proton_F3_y1y1", "trProtonWeight_y0_pT04" ) );
 
 
   histo2d.push_back( sampled_d.Histo2D( {"h2_fhcal_x_y_f1", ";x (cm); y (cm)", 200, -100., 100., 200, -100., 100. }, "fhcalModX", "fhcalModY", "F1w" ) );
