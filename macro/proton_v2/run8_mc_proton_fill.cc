@@ -6,15 +6,22 @@
 #include <cassert>
 #include <cmath>
 #include <exception>
+#include <functional>
 #include <limits>
+#include <map>
 #include <memory>
 #include <numeric>
 #include <random>
+#include <stdexcept>
+#include <string>
 #include <vector>
-#include <functional>
 
 #include <TFileCollection.h>
+#include <TGeoManager.h>
+#include <TGeoMatrix.h>
+#include <TGeoNode.h>
 #include <THashList.h>
+#include <TString.h>
 
 #include <DataContainer.hpp>
 #include <QnDataFrame.hpp>
@@ -22,7 +29,97 @@
 #include "bmn_env.h"
 #include "vector_generators.h"
 
-void run8_mc_proton_fill( std::string list, std::string str_effieciency_file ){
+namespace {
+
+struct FhcalModulePosition {
+  double x{};
+  double y{};
+  double z{};
+};
+
+// Read the FHCAL module centres in the global (cave) frame.
+//
+// The original modulePos helper in convertBmn_run8.C uses the local
+// translation of each module inside the FHCAL mother volume.  If the
+// FHCAL face is tilted, that local translation does not describe the
+// actual azimuthal position seen from the interaction point.  Here the
+// global matrix of the module container is combined with the local
+// module matrix, so the returned x/y are the global module centres.
+std::vector<FhcalModulePosition> read_fhcal_global_positions(
+    const std::string& geometry_file,
+    const std::string& detector_tag = "fhcal" ){
+  auto* geo = TGeoManager::Import( geometry_file.c_str(), "FAIRGeom" );
+  if( !geo )
+    throw std::runtime_error( "Cannot read geometry file: " + geometry_file );
+
+  auto* cave = geo->GetTopNode();
+  if( !cave )
+    throw std::runtime_error( "No top node in geometry file: " + geometry_file );
+
+  TString path = "/";
+  path += cave->GetName();
+
+  TGeoNode* detector = nullptr;
+  for( int i=0; i<cave->GetNdaughters(); ++i ){
+    auto* daughter = cave->GetDaughter( i );
+    TString name = daughter->GetName();
+    name.ToLower();
+    if( name.Contains( detector_tag.c_str() ) ){
+      detector = daughter;
+      break;
+    }
+  }
+  if( !detector )
+    throw std::runtime_error( "No FHCAL detector node in geometry file" );
+  path += "/";
+  path += detector->GetName();
+
+  if( detector->GetNdaughters() < 1 )
+    throw std::runtime_error( "FHCAL detector node has no daughters" );
+  detector = detector->GetDaughter( 0 );
+  path += "/";
+  path += detector->GetName();
+
+  TString detector_name = detector->GetName();
+  if( detector_name.Contains( "box" ) ){
+    if( detector->GetNdaughters() < 1 )
+      throw std::runtime_error( "FHCAL box node has no daughters" );
+    detector = detector->GetDaughter( detector->GetNdaughters() - 1 );
+    path += "/";
+    path += detector->GetName();
+  }
+
+  if( !geo->cd( path ) )
+    throw std::runtime_error( "Cannot navigate to FHCAL module container" );
+  const TGeoHMatrix mother_global = *geo->GetCurrentMatrix();
+
+  std::map<int, FhcalModulePosition> positions;
+  for( int i=0; i<detector->GetNdaughters(); ++i ){
+    auto* daughter = detector->GetDaughter( i );
+    TGeoHMatrix global = mother_global;
+    global.Multiply( daughter->GetMatrix() );
+    const auto* translation = global.GetTranslation();
+    positions[daughter->GetNumber()] =
+      { translation[0], translation[1], translation[2] };
+  }
+
+  geo->GetListOfVolumes()->Delete();
+  geo->GetListOfShapes()->Delete();
+  delete geo;
+
+  const auto max_id = positions.empty() ? 0 : positions.rbegin()->first;
+  std::vector<FhcalModulePosition> result( max_id );
+  for( const auto& [id, position] : positions ){
+    if( id > 0 && static_cast<size_t>( id ) <= result.size() )
+      result.at( id - 1 ) = position;
+  }
+  return result;
+}
+
+}  // namespace
+
+void run8_mc_proton_fill( std::string list, std::string str_effieciency_file,
+                          std::string str_geometry_file = "/home/mikhail/qntools_macros/geometry/full_geometry.root" ){
 
   std::cout << "starting execution" << std::endl;
 
@@ -38,6 +135,19 @@ void run8_mc_proton_fill( std::string list, std::string str_effieciency_file ){
 
   auto qvector_harmonics = std::vector<size_t>( 2 );
   std::iota( qvector_harmonics.begin(), qvector_harmonics.end(), 1 );
+
+  // Use the global FHCAL module centres for the azimuthal angles.  The
+  // fhcalModX/Y columns from the input tree are local coordinates; they
+  // do not account for a tilt/translation of the FHCAL face.
+  const auto fhcal_geometry = read_fhcal_global_positions( str_geometry_file, "fhcal" );
+  std::vector<float> fhcal_geo_x( fhcal_geometry.size() + 1, 0.f );
+  std::vector<float> fhcal_geo_y( fhcal_geometry.size() + 1, 0.f );
+  for( size_t i=0; i<fhcal_geometry.size(); ++i ){
+    fhcal_geo_x[i+1] = fhcal_geometry[i].x;
+    fhcal_geo_y[i+1] = fhcal_geometry[i].y;
+  }
+  std::cout << "Read " << fhcal_geometry.size()
+            << " FHCAL module positions from " << str_geometry_file << std::endl;
 
   std::unique_ptr<TFile> effieciency_file{TFile::Open( str_effieciency_file.c_str(), "READ" )};
   TH2* efficiency_histo{nullptr};
@@ -59,13 +169,27 @@ void run8_mc_proton_fill( std::string list, std::string str_effieciency_file ){
 
   auto sampled_d = Qn::Correlation::Resample(dd, 100);
 
+  const auto fhcal_geo_component = []( const std::vector<float>& values ){
+    return [values]( const ROOT::VecOps::RVec<int>& module_ids ){
+      auto result = ROOT::VecOps::RVec<float>( module_ids.size(), 0.f );
+      for( size_t i=0; i<module_ids.size(); ++i ){
+        const auto id = module_ids[i];
+        if( id > 0 && static_cast<size_t>( id ) < values.size() )
+          result[i] = values[id];
+      }
+      return result;
+    };
+  };
+  sampled_d = sampled_d.Define( "fhcalModX_geo", fhcal_geo_component( fhcal_geo_x ), { "fhcalModId" } );
+  sampled_d = sampled_d.Define( "fhcalModY_geo", fhcal_geo_component( fhcal_geo_y ), { "fhcalModId" } );
+
   sampled_d = sampled_d.Define( "F1w", fhcal_weight_generator(f1_mod), { "fhcalModId", "fhcalModE" } );
   sampled_d = sampled_d.Define( "F2w", fhcal_weight_generator(f2_mod), { "fhcalModId", "fhcalModE" } );
   sampled_d = sampled_d.Define( "F3w", fhcal_weight_generator(f3_mod), { "fhcalModId", "fhcalModE" } );
 
-  sampled_d = sampled_d.Define( "F1phi", subevent_centered_phi(f1_mod), { "fhcalModId", "fhcalModX", "fhcalModY" } );
-  sampled_d = sampled_d.Define( "F2phi", subevent_centered_phi(f2_mod), { "fhcalModId", "fhcalModX", "fhcalModY" } );
-  sampled_d = sampled_d.Define( "F3phi", subevent_centered_phi(f3_mod), { "fhcalModId", "fhcalModX", "fhcalModY" } );
+  sampled_d = sampled_d.Define( "F1phi", subevent_centered_phi(f1_mod), { "fhcalModId", "fhcalModX_geo", "fhcalModY_geo" } );
+  sampled_d = sampled_d.Define( "F2phi", subevent_centered_phi(f2_mod), { "fhcalModId", "fhcalModX_geo", "fhcalModY_geo" } );
+  sampled_d = sampled_d.Define( "F3phi", subevent_centered_phi(f3_mod), { "fhcalModId", "fhcalModX_geo", "fhcalModY_geo" } );
 
   sampled_d = sampled_d.Define( "trProtonPtW",
     []( const ROOT::VecOps::RVec<float>& vec_pT, const std::vector<int>& vec_is_proton ){
