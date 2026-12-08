@@ -82,6 +82,52 @@ inline const auto q_vector( const std::vector<size_t>& harmonics ){
 }
 
 
+// Q-vector whose x/y components are the weighted averages of the unique-pair
+// products u_i,x u_j,x and u_i,y u_j,y:
+//
+//   XX = [ (sum_i w_i u_i,x)^2 - sum_i w_i^2 u_i,x^2 ] / [ (sum_i w_i)^2 - sum_i w_i^2 ]
+//   YY = [ (sum_i w_i u_i,y)^2 - sum_i w_i^2 u_i,y^2 ] / [ (sum_i w_i)^2 - sum_i w_i^2 ]
+//
+// The average is over distinct pairs.  For unordered pairs the 1/2 cancels.
+inline qvector_t unique_pairs_qvector(
+    const uvector_t& protons,
+    const std::vector<double>& weights,
+    size_t harmonic = 1 ){
+  double Xx = 0., Xy = 0., W = 0., D = 0.;
+  double Sxx = 0., Syy = 0.;
+  const auto n = std::min( protons.size(), weights.size() );
+  for( size_t i=0; i<n; ++i ){
+    const auto w = weights[i];
+    if( !( w > 0. ) )
+      continue;
+    const auto it = protons[i].find( harmonic );
+    if( it == protons[i].end() )
+      continue;
+    const auto x = it->second.x;
+    const auto y = it->second.y;
+    Xx += w * x;
+    Xy += w * y;
+    W += w;
+    D += w * w;
+    Sxx += w * w * x * x;
+    Syy += w * w * y * y;
+  }
+  const auto den = W * W - D;
+  qvec_t q;
+  q.x = den > 0. ? ( Xx * Xx - Sxx ) / den : 0.;
+  q.y = den > 0. ? ( Xy * Xy - Syy ) / den : 0.;
+  q.n_entries = 0;
+  qvector_t result;
+  result[harmonic] = q;
+  return result;
+}
+
+inline const auto unique_pairs_qvector_generator = []( size_t harmonic = 1 ){
+  return [harmonic]( const uvector_t& protons, const std::vector<double>& weights ){
+    return unique_pairs_qvector( protons, weights, harmonic );
+  };
+};
+
 template<typename T>
 inline const auto psi_rp_vector( const std::vector<size_t>& harmonics ){
   return [&harmonics]( T psi_rp ){
