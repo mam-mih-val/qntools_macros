@@ -330,9 +330,9 @@ void run8_mc_proton_correlations( std::string list, std::string str_effieciency_
     .AddCorrelation( CorrelationMixedPowerDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton", "F2"}, {1, 1}, {2, 2} }, proton_weight, proton_axes)
     .AddCorrelation( CorrelationMixedPowerDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton", "F3"}, {1, 1}, {2, 2} }, proton_weight, proton_axes)
 
-    // .AddCorrelation( CorrelationMixedPowerDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton", "F1"}, {1, 1}, {3, 3} }, proton_weight, proton_axes)
-    // .AddCorrelation( CorrelationMixedPowerDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton", "F2"}, {1, 1}, {3, 3} }, proton_weight, proton_axes)
-    // .AddCorrelation( CorrelationMixedPowerDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton", "F3"}, {1, 1}, {3, 3} }, proton_weight, proton_axes)
+    .AddCorrelation( CorrelationMixedPowerDecorator<uvector_t, qvector_t, qvector_t>{ std::vector<std::string>{"pca_proton", "F1", "F2"}, {1, 1, 1}, {2, 1, 1} }, proton_weight, proton_axes)
+    .AddCorrelation( CorrelationMixedPowerDecorator<uvector_t, qvector_t, qvector_t>{ std::vector<std::string>{"pca_proton", "F1", "F3"}, {1, 1, 1}, {2, 1, 1} }, proton_weight, proton_axes)
+    .AddCorrelation( CorrelationMixedPowerDecorator<uvector_t, qvector_t, qvector_t>{ std::vector<std::string>{"pca_proton", "F2", "F3"}, {1, 1, 1}, {2, 1,  1} }, proton_weight, proton_axes)
 
     // .AddCorrelation( CorrelationMixedPowerDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton", "F1"}, {1, 1}, {4, 4} }, proton_weight, proton_axes)
     // .AddCorrelation( CorrelationMixedPowerDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton", "F2"}, {1, 1}, {4, 4} }, proton_weight, proton_axes)
