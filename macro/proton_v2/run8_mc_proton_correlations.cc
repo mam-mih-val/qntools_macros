@@ -250,6 +250,42 @@ void run8_mc_proton_correlations( std::string list, std::string str_effieciency_
       return result;
     }, { "trProtonWeight", "trPt", "trProtonY" } );
 
+  // Proton weight for the unique-pair u-vector: 0 < y < 1.0, pT > 0.4.
+  sampled_d = sampled_d.Define( "trProtonWeight_y0to1_pT04",
+    []( const std::vector<double>& vec_w,
+        const ROOT::VecOps::RVec<float>& vec_pT,
+        const ROOT::VecOps::RVec<float>& vec_y ){
+      auto result = vec_w;
+      const auto n = std::min( { vec_w.size(), vec_pT.size(), vec_y.size() } );
+      for( size_t i=0; i<n; ++i ){
+        if( !( vec_pT[i] > 0.4 && vec_y[i] > 0.0 && vec_y[i] < 1.0 ) )
+          result[i] = 0.;
+      }
+      return result;
+    }, { "trProtonWeight", "trPt", "trProtonY" } );
+
+  // Q-vector of unique u-pairs: x = XX, y = YY.
+  sampled_d = sampled_d.Define(
+    "u_pair_qvector", unique_pairs_qvector_generator( 1 ),
+    { "pca_proton", "trProtonWeight_y0to1_pT04" } );
+
+  // Event weight for the pair correlation:
+  // (sum_i w_i)^2 - sum_i w_i^2.
+  sampled_d = sampled_d.Define( "u_pair_weight",
+    []( const uvector_t& protons, const std::vector<double>& weights ){
+      double W = 0.;
+      double D = 0.;
+      const auto n = std::min( protons.size(), weights.size() );
+      for( size_t i=0; i<n; ++i ){
+        const auto w = weights[i];
+        if( !( w > 0. ) )
+          continue;
+        W += w;
+        D += w * w;
+      }
+      return W * W - D;
+    }, { "pca_proton", "trProtonWeight_y0to1_pT04" } );
+
   // Aliases of the F-vectors for the Fy-binned correlations.
   auto qvector_copy = []( const qvector_t& vec ){ return vec; };
   sampled_d = sampled_d.Define( "F1_Fy", qvector_copy, { "F1" } );
@@ -284,6 +320,7 @@ void run8_mc_proton_correlations( std::string list, std::string str_effieciency_
 
   auto proton_weight = Weight<std::vector<double>>{ "trProtonWeight" };
   auto proton_weight_y0_pT04 = Weight<std::vector<double>>{ "trProtonWeight_y0_pT04" };
+  auto u_pair_weight = Weight<double>{ "u_pair_weight" };
   auto qvector_weight = Weight<double>{ "One" };
 
   auto begin = std::chrono::steady_clock::now();
@@ -373,6 +410,11 @@ void run8_mc_proton_correlations( std::string list, std::string str_effieciency_
     .AddCorrelation( CorrelationDecorator<qvector_t>{ std::vector<std::string>{"ini_F1"}, {1} }, qvector_weight, qvector_axes, Qn::Stat::WeightType::REFERENCE)
     .AddCorrelation( CorrelationDecorator<qvector_t>{ std::vector<std::string>{"ini_F2"}, {1} }, qvector_weight, qvector_axes, Qn::Stat::WeightType::REFERENCE)
     .AddCorrelation( CorrelationDecorator<qvector_t>{ std::vector<std::string>{"ini_F3"}, {1} }, qvector_weight, qvector_axes, Qn::Stat::WeightType::REFERENCE)
+
+    .AddCorrelation( MeansDecorator<qvector_t>{ "u_pair_qvector", { 1 } }, u_pair_weight, qvector_axes )
+    .AddCorrelation( CorrelationDecorator<qvector_t, qvector_t, qvector_t>{ std::vector<std::string>{"u_pair_qvector", "F1", "F2"}, {1, 1, 1} }, u_pair_weight, qvector_axes )
+    .AddCorrelation( CorrelationDecorator<qvector_t, qvector_t, qvector_t>{ std::vector<std::string>{"u_pair_qvector", "F1", "F3"}, {1, 1, 1} }, u_pair_weight, qvector_axes )
+    .AddCorrelation( CorrelationDecorator<qvector_t, qvector_t, qvector_t>{ std::vector<std::string>{"u_pair_qvector", "F2", "F3"}, {1, 1, 1} }, u_pair_weight, qvector_axes )
   ;
 
   auto f_phi = []( std::vector<double> ux, std::vector<double> uy ){
