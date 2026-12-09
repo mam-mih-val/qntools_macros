@@ -133,7 +133,7 @@ inline qvector_t unique_pairs_qvector(
   return result;
 } catch(std::exception& e) {
   std::cerr << __func__ << std::endl;
-  throw e.what();
+  throw e;
 }
 
 inline const auto unique_pairs_qvector_generator = []( const std::vector<size_t>& harmonics ){
