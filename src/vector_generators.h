@@ -136,9 +136,9 @@ inline qvector_t unique_pairs_qvector(
   throw e.what();
 }
 
-inline const auto unique_pairs_qvector_generator = []( size_t harmonic = 1 ){
-  return [harmonic]( const uvector_t& protons, const std::vector<double>& weights ){
-    return unique_pairs_qvector( protons, weights, harmonic );
+inline const auto unique_pairs_qvector_generator = []( const std::vector<size_t>& harmonics ){
+  return [&harmonics]( const uvector_t& protons, const std::vector<double>& weights ){
+    return unique_pairs_qvector( protons, weights, harmonics );
   };
 };
 

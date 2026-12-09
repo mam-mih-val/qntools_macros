@@ -271,7 +271,7 @@ void run8_mc_proton_correlations( std::string list, std::string str_effieciency_
 
   // Q-vector of unique u-pairs: x = XX, y = YY.
   sampled_d = sampled_d.Define(
-    "u_pair_qvector", unique_pairs_qvector_generator( 1 ),
+    "u_pair_qvector", unique_pairs_qvector_generator( std::vector<size_t>{1} ),
     { "pca_proton", "trProtonWeight_y0to1_pT04" } );
 
   // Event weight for the pair correlation:
