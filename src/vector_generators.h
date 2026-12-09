@@ -107,25 +107,30 @@ inline qvector_t unique_pairs_qvector(
     auto n_entries = int{0};
     for( size_t i=0; i<n; ++i ){
       const auto w = weights[i];
-      const auto u = protons[i].at(harm);      
+      if( w <= 0. || std::isnan( w ) )
+        continue;
+      const auto it = protons[i].find( harm );
+      if( it == protons[i].end() )
+        continue;
+      const auto& u = it->second;
       if( u.n_entries <= 0 )
         continue;
       n_entries++;
-      
+
       sum_w += w;
       sum_w2 += w*w;
 
       sum_wx += w*u.x;
       sum_wy += w*u.y;
 
-      sum_w2x2 = w*w * u.x*u.x;
-      sum_w2y2 = w*w * u.y*u.y;
+      sum_w2x2 += w*w * u.x*u.x;
+      sum_w2y2 += w*w * u.y*u.y;
     }
     const auto den = sum_w * sum_w - sum_w2;
+    if( fabs(den) < std::numeric_limits<double>::epsilon() )
+      continue;
     const auto x = sum_wx*sum_wx - sum_w2x2;
     const auto y = sum_wy*sum_wy - sum_w2y2;
-    if( fabs(den) < std::numeric_limits<double>::epsilon() )
-      continue;;
     result[harm].x = x / den;
     result[harm].y = y / den;
     result[harm].n_entries = n_entries;
@@ -136,8 +141,8 @@ inline qvector_t unique_pairs_qvector(
   throw e;
 }
 
-inline const auto unique_pairs_qvector_generator = []( const std::vector<size_t>& harmonics ){
-  return [&harmonics]( const uvector_t& protons, const std::vector<double>& weights ){
+inline const auto unique_pairs_qvector_generator = []( std::vector<size_t> harmonics ){
+  return [harmonics]( const uvector_t& protons, const std::vector<double>& weights ){
     return unique_pairs_qvector( protons, weights, harmonics );
   };
 };
