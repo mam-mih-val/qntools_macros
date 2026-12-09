@@ -1,6 +1,8 @@
 #ifndef VECTOR_GENERATORS_H
 #define VECTOR_GENERATORS_H
 
+#include <exception>
+#include <iostream>
 #include <limits>
 #include <string>
 #include <vector>
@@ -92,34 +94,46 @@ inline const auto q_vector( const std::vector<size_t>& harmonics ){
 inline qvector_t unique_pairs_qvector(
     const uvector_t& protons,
     const std::vector<double>& weights,
-    size_t harmonic = 1 ){
-  double Xx = 0., Xy = 0., W = 0., D = 0.;
-  double Sxx = 0., Syy = 0.;
+    const std::vector<size_t>& harm_array ) try {
   const auto n = std::min( protons.size(), weights.size() );
-  for( size_t i=0; i<n; ++i ){
-    const auto w = weights[i];
-    if( !( w > 0. ) )
-      continue;
-    const auto it = protons[i].find( harmonic );
-    if( it == protons[i].end() )
-      continue;
-    const auto x = it->second.x;
-    const auto y = it->second.y;
-    Xx += w * x;
-    Xy += w * y;
-    W += w;
-    D += w * w;
-    Sxx += w * w * x * x;
-    Syy += w * w * y * y;
-  }
-  const auto den = W * W - D;
-  qvec_t q;
-  q.x = den > 0. ? ( Xx * Xx - Sxx ) / den : 0.;
-  q.y = den > 0. ? ( Xy * Xy - Syy ) / den : 0.;
-  q.n_entries = 0;
   qvector_t result;
-  result[harmonic] = q;
+  for( auto harm : harm_array ){
+    auto sum_wx = double{0};
+    auto sum_wy = double{0};
+    auto sum_w2x2 = double{0};
+    auto sum_w2y2 = double{0};
+    auto sum_w = double{0};
+    auto sum_w2 = double{0};
+    auto n_entries = int{0};
+    for( size_t i=0; i<n; ++i ){
+      const auto w = weights[i];
+      const auto u = protons[i].at(harm);      
+      if( u.n_entries <= 0 )
+        continue;
+      n_entries++;
+      
+      sum_w += w;
+      sum_w2 += w*w;
+
+      sum_wx += w*u.x;
+      sum_wy += w*u.y;
+
+      sum_w2x2 = w*w * u.x*u.x;
+      sum_w2y2 = w*w * u.y*u.y;
+    }
+    const auto den = sum_w * sum_w - sum_w2;
+    const auto x = sum_wx*sum_wx - sum_w2x2;
+    const auto y = sum_wy*sum_wy - sum_w2y2;
+    if( fabs(den) < std::numeric_limits<double>::epsilon() )
+      continue;;
+    result[harm].x = x / den;
+    result[harm].y = y / den;
+    result[harm].n_entries = n_entries;
+  }
   return result;
+} catch(std::exception& e) {
+  std::cerr << __func__ << std::endl;
+  throw e.what();
 }
 
 inline const auto unique_pairs_qvector_generator = []( size_t harmonic = 1 ){

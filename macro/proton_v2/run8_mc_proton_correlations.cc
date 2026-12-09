@@ -255,11 +255,16 @@ void run8_mc_proton_correlations( std::string list, std::string str_effieciency_
     []( const std::vector<double>& vec_w,
         const ROOT::VecOps::RVec<float>& vec_pT,
         const ROOT::VecOps::RVec<float>& vec_y ){
-      auto result = vec_w;
+      auto result = std::vector<double>( vec_w.size(), 0. );
       const auto n = std::min( { vec_w.size(), vec_pT.size(), vec_y.size() } );
       for( size_t i=0; i<n; ++i ){
-        if( !( vec_pT[i] > 0.4 && vec_y[i] > 0.0 && vec_y[i] < 1.0 ) )
-          result[i] = 0.;
+        if( vec_pT[i] < 0 )
+          continue;
+        if( vec_y[i] < 0 )
+          continue;
+        if( vec_y[i] > 1.0 )
+          continue;
+        result[i] = vec_w[i];
       }
       return result;
     }, { "trProtonWeight", "trPt", "trProtonY" } );
@@ -272,25 +277,17 @@ void run8_mc_proton_correlations( std::string list, std::string str_effieciency_
   // Event weight for the pair correlation:
   // (sum_i w_i)^2 - sum_i w_i^2.
   sampled_d = sampled_d.Define( "u_pair_weight",
-    []( const uvector_t& protons, const std::vector<double>& weights ){
+    []( const std::vector<double>& weights ){
       double W = 0.;
       double D = 0.;
-      const auto n = std::min( protons.size(), weights.size() );
+      const auto n = weights.size();
       for( size_t i=0; i<n; ++i ){
         const auto w = weights[i];
-        if( !( w > 0. ) )
-          continue;
         W += w;
         D += w * w;
       }
       return W * W - D;
-    }, { "pca_proton", "trProtonWeight_y0to1_pT04" } );
-
-  // Aliases of the F-vectors for the Fy-binned correlations.
-  auto qvector_copy = []( const qvector_t& vec ){ return vec; };
-  sampled_d = sampled_d.Define( "F1_Fy", qvector_copy, { "F1" } );
-  sampled_d = sampled_d.Define( "F2_Fy", qvector_copy, { "F2" } );
-  sampled_d = sampled_d.Define( "F3_Fy", qvector_copy, { "F3" } );
+    }, { "trProtonWeight_y0to1_pT04" } );
 
   auto proton_axes = CorrelationAxes<float, ROOT::VecOps::RVec<float>, ROOT::VecOps::RVec<float>>{
     .axes_columns={ "centrality", "trProtonY", "trPt" },
