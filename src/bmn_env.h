@@ -4,10 +4,18 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <map>
 #include <random>
+#include <stdexcept>
+#include <string>
 #include <vector>
 
 #include <Math/Vector4D.h>
+#include <TGeoManager.h>
+#include <TGeoMatrix.h>
+#include <TGeoNode.h>
+#include <THashList.h>
+#include <TString.h>
 const auto rapidity_generator = []( auto particle_m, auto y_cm ){
   return 
   [particle_m, y_cm]( std::vector<float> vec_pz, std::vector<float> vec_pq ){
@@ -428,9 +436,6 @@ const auto proton_weight = [](
     if( vec_r[i] > 3.0 )
       continue;
     if( vec_eta[i] > 3 )
-      continue;
-    if( -30 <  vec_fhcal_x[i]  && vec_fhcal_x[i] < 160 &&
-        -60 < vec_fhcal_y[i] && vec_fhcal_y[i] < 60   )
       continue;
     weights[i] = vec_efficiency[i];
   }
@@ -855,6 +860,187 @@ auto phi_triplet_shuffle_generator = []( std::mt19937& random_engine, std::size_
   };
 };
 
+struct FhcalModulePosition {
+  double x{};
+  double y{};
+  double z{};
+};
+
+// Read the FHCAL module centres in the global (cave) frame.
+//
+// The original modulePos helper in convertBmn_run8.C uses the local
+// translation of each module inside the FHCAL mother volume.  If the
+// FHCAL face is tilted, that local translation does not describe the
+// actual azimuthal position seen from the interaction point.  Here the
+// global matrix of the module container is combined with the local
+// module matrix, so the returned x/y are the global module centres.
+inline std::vector<FhcalModulePosition> read_fhcal_global_positions(
+    const std::string& geometry_file,
+    const std::string& detector_tag = "fhcal" ){
+  auto* geo = TGeoManager::Import( geometry_file.c_str(), "FAIRGeom" );
+  if( !geo )
+    throw std::runtime_error( "Cannot read geometry file: " + geometry_file );
+
+  auto* cave = geo->GetTopNode();
+  if( !cave )
+    throw std::runtime_error( "No top node in geometry file: " + geometry_file );
+
+  TString path = "/";
+  path += cave->GetName();
+
+  TGeoNode* detector = nullptr;
+  for( int i=0; i<cave->GetNdaughters(); ++i ){
+    auto* daughter = cave->GetDaughter( i );
+    TString name = daughter->GetName();
+    name.ToLower();
+    if( name.Contains( detector_tag.c_str() ) ){
+      detector = daughter;
+      break;
+    }
+  }
+  if( !detector )
+    throw std::runtime_error( "No FHCAL detector node in geometry file" );
+  path += "/";
+  path += detector->GetName();
+
+  if( detector->GetNdaughters() < 1 )
+    throw std::runtime_error( "FHCAL detector node has no daughters" );
+  detector = detector->GetDaughter( 0 );
+  path += "/";
+  path += detector->GetName();
+
+  TString detector_name = detector->GetName();
+  if( detector_name.Contains( "box" ) ){
+    if( detector->GetNdaughters() < 1 )
+      throw std::runtime_error( "FHCAL box node has no daughters" );
+    detector = detector->GetDaughter( detector->GetNdaughters() - 1 );
+    path += "/";
+    path += detector->GetName();
+  }
+
+  if( !geo->cd( path ) )
+    throw std::runtime_error( "Cannot navigate to FHCAL module container" );
+  const TGeoHMatrix mother_global = *geo->GetCurrentMatrix();
+
+  std::map<int, FhcalModulePosition> positions;
+  for( int i=0; i<detector->GetNdaughters(); ++i ){
+    auto* daughter = detector->GetDaughter( i );
+    TGeoHMatrix global = mother_global;
+    global.Multiply( daughter->GetMatrix() );
+    const auto* translation = global.GetTranslation();
+    positions[daughter->GetNumber()] =
+      { translation[0], translation[1], translation[2] };
+  }
+
+  geo->GetListOfVolumes()->Delete();
+  geo->GetListOfShapes()->Delete();
+  delete geo;
+
+  const auto max_id = positions.empty() ? 0 : positions.rbegin()->first;
+  std::vector<FhcalModulePosition> result( max_id );
+  for( const auto& [id, position] : positions ){
+    if( id > 0 && static_cast<size_t>( id ) <= result.size() )
+      result.at( id - 1 ) = position;
+  }
+  return result;
+}
+
+inline const auto fhcal_geo_component = []( const std::vector<float>& values ){
+  return [values]( const ROOT::VecOps::RVec<int>& module_ids ){
+    auto result = ROOT::VecOps::RVec<float>( module_ids.size(), 0.f );
+    for( size_t i=0; i<module_ids.size(); ++i ){
+      const auto id = module_ids[i];
+      if( id > 0 && static_cast<size_t>( id ) < values.size() )
+        result[i] = values[id];
+    }
+    return result;
+  };
+};
+
+// For each POI track compute the 2D distance between its extrapolated FHCAL
+// position and every FHCAL module centre.  The outer vector has the same
+// length as the track columns; non-POI tracks get an empty inner vector.
+inline const auto fhcal_module_distances = [](
+    const ROOT::VecOps::RVec<float>& vec_mod_x,
+    const ROOT::VecOps::RVec<float>& vec_mod_y,
+    const std::vector<float>& vec_tr_x,
+    const std::vector<float>& vec_tr_y,
+    const std::vector<int>& vec_is_poi ){
+  auto result = std::vector<std::vector<double>>( vec_tr_x.size() );
+  const auto n_mod = std::min( vec_mod_x.size(), vec_mod_y.size() );
+  for( size_t i=0; i<vec_tr_x.size(); ++i ){
+    if( i >= vec_is_poi.size() || vec_is_poi[i] == 0 )
+      continue;
+    if( i >= vec_tr_y.size() )
+      continue;
+    result[i].reserve( n_mod );
+    for( size_t j=0; j<n_mod; ++j ){
+      const auto dx = static_cast<double>( vec_mod_x[j] ) - static_cast<double>( vec_tr_x[i] );
+      const auto dy = static_cast<double>( vec_mod_y[j] ) - static_cast<double>( vec_tr_y[i] );
+      result[i].push_back( std::sqrt( dx*dx + dy*dy ) );
+    }
+  }
+  return result;
+};
+
+// For every POI track sort the module ids by increasing distance to the
+// extrapolated track.  Non-POI tracks stay empty.
+inline const auto sort_fhcal_module_ids_by_distance = [](
+    const std::vector<std::vector<double>>& vec_distances,
+    const ROOT::VecOps::RVec<int>& vec_mod_ids ){
+  auto result = std::vector<std::vector<int>>( vec_distances.size() );
+  for( size_t i=0; i<vec_distances.size(); ++i ){
+    const auto& distances = vec_distances[i];
+    if( distances.empty() )
+      continue;
+    const auto n = std::min( distances.size(), vec_mod_ids.size() );
+    auto order = std::vector<size_t>( n );
+    for( size_t j=0; j<n; ++j )
+      order[j] = j;
+    std::stable_sort( order.begin(), order.end(), [&distances]( size_t a, size_t b ){
+      return distances[a] < distances[b];
+    });
+    result[i].reserve( n );
+    for( const auto idx : order )
+      result[i].push_back( vec_mod_ids[idx] );
+  }
+  return result;
+};
+
+// Factory for per-POI modified FHCAL module weights.  A module weight is
+// zeroed out when the extrapolated track is within delta_x in x and delta_y
+// in y of the module centre.  The outer vector matches the track columns;
+// non-POI tracks get an empty inner vector.
+inline const auto fhcal_module_exclusion_generator = []( double delta_x, double delta_y ){
+  return [delta_x, delta_y](
+      const std::vector<double>& vec_mod_weights,
+      const ROOT::VecOps::RVec<int>& vec_mod_ids,
+      const ROOT::VecOps::RVec<float>& vec_mod_x,
+      const ROOT::VecOps::RVec<float>& vec_mod_y,
+      const std::vector<float>& vec_tr_x,
+      const std::vector<float>& vec_tr_y,
+      const std::vector<int>& vec_is_poi ){
+    auto result = std::vector<std::vector<double>>( vec_tr_x.size() );
+    const auto n_mod = std::min( { vec_mod_weights.size(), vec_mod_ids.size(),
+                                   vec_mod_x.size(), vec_mod_y.size() } );
+    for( size_t i=0; i<vec_tr_x.size(); ++i ){
+      if( i >= vec_is_poi.size() || vec_is_poi[i] == 0 )
+        continue;
+      if( i >= vec_tr_y.size() )
+        continue;
+      result[i].reserve( n_mod );
+      for( size_t j=0; j<n_mod; ++j ){
+        const auto dx = std::fabs( static_cast<double>( vec_mod_x[j] )
+                                 - static_cast<double>( vec_tr_x[i] ) );
+        const auto dy = std::fabs( static_cast<double>( vec_mod_y[j] )
+                                 - static_cast<double>( vec_tr_y[i] ) );
+        result[i].push_back( dx < delta_x && dy < delta_y ? 0. : vec_mod_weights[j] );
+      }
+    }
+    return result;
+  };
+};
+
 std::vector<int> f1_modules = {
   6,  7,  8,
   11, 12, 13,
@@ -888,20 +1074,38 @@ std::vector<int> f4_modules = {
 };
 
 template<typename DataFrame>
-const auto GenerateBmnExtendedTreeMC(DataFrame& d, TH2* efficiency_histo){
+const auto GenerateBmnExtendedTreeMC(DataFrame& d, TH2* efficiency_histo,
+                                     std::string str_geometry_file = "/home/mikhail/qntools_macros/geometry/full_geometry.root"){
 
   const float PROTON_M = 0.938; // GeV/c2
   const float PI_POS_M = 0.134;
   const float DEUTERON_M = 1.875;  
   const float Y_CM = 1.15141;
-  const float FHCAL_Z = 980; // cm
+
+  const auto fhcal_geometry = read_fhcal_global_positions( str_geometry_file, "fhcal" );
+  std::vector<float> fhcal_geo_x( fhcal_geometry.size() + 1, 0.f );
+  std::vector<float> fhcal_geo_y( fhcal_geometry.size() + 1, 0.f );
+  auto fhcal_z_sum = double{};
+  auto fhcal_n_modules = size_t{0};
+  for( size_t i=0; i<fhcal_geometry.size(); ++i ){
+    fhcal_geo_x[i+1] = fhcal_geometry[i].x;
+    fhcal_geo_y[i+1] = fhcal_geometry[i].y;
+    if( fhcal_geometry[i].z == 0. )
+      continue;
+    fhcal_z_sum += fhcal_geometry[i].z;
+    ++fhcal_n_modules;
+  }
+  const auto FHCAL_Z = static_cast<float>( fhcal_n_modules > 0 ? fhcal_z_sum / fhcal_n_modules : 0. );
+  std::cout << "Read " << fhcal_geometry.size()
+            << " FHCAL module positions from " << str_geometry_file
+            << " (mean z = " << FHCAL_Z << " cm)" << std::endl;
 
   auto dd=d
     .Define("track_multiplicity", "return static_cast<double>(trMom.size());")
     .Define("centrality", centrality_function, {"track_multiplicity"} )
     .Define("fhcalModPhi","std::vector<float> phi; for(auto& pos:fhcalModPos) phi.push_back(pos.phi()); return phi;")
-    .Define("fhcalModX","ROOT::VecOps::RVec<float> x; for(auto& pos:fhcalModPos) x.push_back(pos.x()); return x;")
-    .Define("fhcalModY","ROOT::VecOps::RVec<float> y; for(auto& pos:fhcalModPos) y.push_back(pos.y()); return y;")
+    .Define("fhcalModX", fhcal_geo_component( fhcal_geo_x ), {"fhcalModId"} )
+    .Define("fhcalModY", fhcal_geo_component( fhcal_geo_y ), {"fhcalModId"} )
     .Define("trPt","ROOT::VecOps::RVec<float> pt; for(auto& mom:trMom) pt.push_back(mom.pt()); return pt;")
     .Define( "trDcaX", " std::vector<float> vec_par; for( auto par : globalTrackParameters ){ vec_par.push_back( par.at(0) - vtxX ); } return vec_par; " )
     .Define( "trDcaY", " std::vector<float> vec_par; for( auto par : globalTrackParameters ){ vec_par.push_back( par.at(1) - vtxY ); } return vec_par; " )
@@ -987,6 +1191,10 @@ const auto GenerateBmnExtendedTreeMC(DataFrame& d, TH2* efficiency_histo){
     .Define( "simProtonY", rapidity_generator(PROTON_M, Y_CM), {"simPzCorr", "simP"} )
 
     .Define( "trIsProton", tr_is_particle, {"trSimIndex", "simIsPrimProton"} )
+    .Define( "trFhcalModuleDistances", fhcal_module_distances,
+             {"fhcalModX", "fhcalModY", "trFhcalX", "trFhcalY", "trIsProton"} )
+    .Define( "trFhcalSortedModuleIds", sort_fhcal_module_ids_by_distance,
+             {"trFhcalModuleDistances", "fhcalModId"} )
     // .Define( "trSimPt", tr_sim_val(tr_sim_val_types<ROOT::VecOps::RVec<float>, ROOT::VecOps::RVec<float> >{}), {"trSimIndex", "simPt"} )
     // .Define( "trSimProtonY", tr_sim_val(tr_sim_val_types<ROOT::VecOps::RVec<float>, ROOT::VecOps::RVec<float> >{}), {"trSimIndex", "simProtonY"} )
     // .Define( "trSimPhi", tr_sim_val(tr_sim_val_types<ROOT::VecOps::RVec<float>, std::vector<float> >{}), {"trSimIndex", "simPhi"} )

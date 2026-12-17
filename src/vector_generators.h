@@ -1,10 +1,12 @@
 #ifndef VECTOR_GENERATORS_H
 #define VECTOR_GENERATORS_H
 
+#include <algorithm>
 #include <exception>
 #include <iostream>
 #include <limits>
 #include <string>
+#include <type_traits>
 #include <vector>
 #include <functional>
 #include <map>
@@ -82,6 +84,125 @@ inline const auto q_vector( const std::vector<size_t>& harmonics ){
     return qvec;
   };
 }
+
+// For each row of weights builds a q-vector from module positions (x, y),
+// normalized by the sum of weights in that row.  The result has one entry per
+// row and can be consumed as a uvector_t.
+template<typename x_vec_t, typename y_vec_t, typename weights_vec_t>
+inline const auto u_vector_from_positions( const std::vector<size_t>& harmonics ){
+  return [harmonics]( x_vec_t vec_x, y_vec_t vec_y, weights_vec_t vec_weights_rows ){
+    auto result = uvector_t{};
+    result.reserve( vec_weights_rows.size() );
+    for( const auto& row : vec_weights_rows ){
+      auto qvec = qvector_t{};
+      auto sum_w = double{};
+      const auto n = std::min( { row.size(), vec_x.size(), vec_y.size() } );
+      for( auto i=size_t{0}; i<n; ++i ){
+        const auto w = row[i];
+        sum_w += w;
+        const auto phi = std::atan2(
+            static_cast<double>( vec_y[i] ),
+            static_cast<double>( vec_x[i] ) );
+        for( auto harm : harmonics ){
+          qvec[harm].x += w * std::cos( harm * phi );
+          qvec[harm].y += w * std::sin( harm * phi );
+          qvec[harm].n_entries += std::fabs( w ) > std::numeric_limits<double>::epsilon() ? 1 : 0;
+        }
+      }
+      if( std::fabs( sum_w ) >= std::numeric_limits<double>::epsilon() ){
+        for( auto& [harm, component] : qvec ){
+          component.x /= sum_w;
+          component.y /= sum_w;
+        }
+      }
+      result.push_back( std::move( qvec ) );
+    }
+    return result;
+  };
+}
+
+// Builds a q-vector from module positions (x, y) and weights, normalized by
+// the sum of weights.
+template<typename x_vec_t, typename y_vec_t, typename w_vec_t>
+inline const auto q_vector_from_positions( const std::vector<size_t>& harmonics ){
+  return [harmonics]( x_vec_t vec_x, y_vec_t vec_y, w_vec_t vec_weights ){
+    auto qvec = qvector_t{};
+    auto sum_w = double{};
+    const auto n = std::min( { vec_weights.size(), vec_x.size(), vec_y.size() } );
+    for( auto i=size_t{0}; i<n; ++i ){
+      const auto w = vec_weights[i];
+      sum_w += w;
+      const auto phi = std::atan2(
+          static_cast<double>( vec_y[i] ),
+          static_cast<double>( vec_x[i] ) );
+      for( auto harm : harmonics ){
+        qvec[harm].x += w * std::cos( harm * phi );
+        qvec[harm].y += w * std::sin( harm * phi );
+        qvec[harm].n_entries += std::fabs( w ) > std::numeric_limits<double>::epsilon() ? 1 : 0;
+      }
+    }
+    if( std::fabs( sum_w ) < std::numeric_limits<double>::epsilon() )
+      return qvec;
+    for( auto& [harm, component] : qvec ){
+      component.x /= sum_w;
+      component.y /= sum_w;
+    }
+    return qvec;
+  };
+}
+
+// Builds a q-vector from Cartesian x/y components and weights:
+//
+//   Q_x = sum_i w_i * x_i / sum_i w_i
+//   Q_y = sum_i w_i * y_i / sum_i w_i
+//
+// The x/y inputs can either be plain per-entry component vectors (for a
+// single harmonic) or vectors of components with one component per harmonic
+// in `harmonics` (as produced by ux_generator/uy_generator).
+template<typename x_vec_t, typename y_vec_t, typename w_vec_t>
+inline qvector_t xy_qvector(
+    const x_vec_t& vec_x,
+    const y_vec_t& vec_y,
+    const w_vec_t& vec_weights,
+    const std::vector<size_t>& harmonics ){
+  auto qvec = qvector_t{};
+  if( harmonics.empty() )
+    return qvec;
+  const auto n = std::min( { vec_x.size(), vec_y.size(), vec_weights.size() } );
+  auto sum_w = double{};
+  for( auto i=size_t{0}; i<n; ++i ){
+    const auto w = vec_weights[i];
+    sum_w += w;
+    if constexpr( std::is_arithmetic_v< std::decay_t< decltype( vec_x[i] ) > > ){
+      const auto harm = harmonics.front();
+      qvec[harm].x += w * vec_x[i];
+      qvec[harm].y += w * vec_y[i];
+      qvec[harm].n_entries += fabs(w) > std::numeric_limits<double>::epsilon() ? 1 : 0;
+    } else {
+      for( auto j=size_t{0}; j<harmonics.size(); ++j ){
+        if( j >= vec_x[i].size() || j >= vec_y[i].size() )
+          continue;
+        const auto harm = harmonics[j];
+        qvec[harm].x += w * vec_x[i][j];
+        qvec[harm].y += w * vec_y[i][j];
+        qvec[harm].n_entries += fabs(w) > std::numeric_limits<double>::epsilon() ? 1 : 0;
+      }
+    }
+  }
+  if( fabs(sum_w) < std::numeric_limits<double>::epsilon() )
+    return qvec;
+  for( auto& [harm, component] : qvec ){
+    component.x /= sum_w;
+    component.y /= sum_w;
+  }
+  return qvec;
+}
+
+inline const auto xy_qvector_generator = []( std::vector<size_t> harmonics ){
+  return [harmonics]( const auto& vec_x, const auto& vec_y, const auto& vec_weights ){
+    return xy_qvector( vec_x, vec_y, vec_weights, harmonics );
+  };
+};
 
 
 // Q-vector whose x/y components are the weighted averages of the unique-pair
