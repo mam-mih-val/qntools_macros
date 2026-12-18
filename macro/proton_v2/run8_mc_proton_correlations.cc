@@ -342,9 +342,9 @@ void run8_mc_proton_correlations( std::string list, std::string str_effieciency_
   histo1d.push_back( sampled_d.Histo1D( {"h1_u1y_pca_p", ";y_{1}", 300, -1.5, 1.5 }, "pca_proton_y1", "trProtonWeight" ) );
   histo1d.push_back( sampled_d.Histo1D( {"h1_phi_pca_p", ";#phi", 350, -3.5, 3.5 }, "pca_proton_phi", "trProtonWeight" ) );
   
-  histo2d.push_back( sampled_d.Histo2D( {"h2_centrality_uF1_pca_p", ";centrality;uFi", 6, 0., 60, 100000, -5., 5. }, "centrality", "pca_proton_F1_y1y1", "trProtonWeight_y0_pT04" ) );
-  histo2d.push_back( sampled_d.Histo2D( {"h2_centrality_uF2_pca_p", ";centrality;uFi", 6, 0., 60, 100000, -5., 5. }, "centrality", "pca_proton_F2_y1y1", "trProtonWeight_y0_pT04" ) );
-  histo2d.push_back( sampled_d.Histo2D( {"h2_centrality_uF3_pca_p", ";centrality;uFi", 6, 0., 60, 100000, -5., 5. }, "centrality", "pca_proton_F3_y1y1", "trProtonWeight_y0_pT04" ) );
+  histo2d.push_back( sampled_d.Histo2D( {"h2_centrality_uF1_pca_p", ";centrality;uFi", 6, 0., 60, 100000, -5., 5. }, "centrality", "pca_proton_F1_mod_y1y1", "trProtonWeight_y0_pT04" ) );
+  histo2d.push_back( sampled_d.Histo2D( {"h2_centrality_uF2_pca_p", ";centrality;uFi", 6, 0., 60, 100000, -5., 5. }, "centrality", "pca_proton_F2_mod_y1y1", "trProtonWeight_y0_pT04" ) );
+  histo2d.push_back( sampled_d.Histo2D( {"h2_centrality_uF3_pca_p", ";centrality;uFi", 6, 0., 60, 100000, -5., 5. }, "centrality", "pca_proton_F3_mod_y1y1", "trProtonWeight_y0_pT04" ) );
 
   histo2d.push_back( sampled_d.Histo2D( {"h2_centrality_uPsi_pca_p", ";centrality;uFi", 6, 0., 60, 100000, -5., 5. }, "centrality", "pca_proton_psi_rp_y1y1", "trProtonWeight_y0_pT04" ) );
 
