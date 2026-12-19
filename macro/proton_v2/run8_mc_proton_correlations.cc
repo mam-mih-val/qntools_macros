@@ -167,26 +167,6 @@ void run8_mc_proton_correlations( std::string list, std::string str_effieciency_
       return result;
     }, { "trProtonWeight", "trPt", "trProtonY" } );
 
-  // Q-vector of unique u-pairs: x = XX, y = YY.
-  sampled_d = sampled_d.Define(
-    "u_pair_qvector", unique_pairs_qvector_generator( std::vector<size_t>{1} ),
-    { "pca_proton", "trProtonWeight_y0to1_pT04" } );
-
-  // Event weight for the pair correlation:
-  // (sum_i w_i)^2 - sum_i w_i^2.
-  sampled_d = sampled_d.Define( "u_pair_weight",
-    []( const std::vector<double>& weights ){
-      double W = 0.;
-      double D = 0.;
-      const auto n = weights.size();
-      for( size_t i=0; i<n; ++i ){
-        const auto w = weights[i];
-        W += w;
-        D += w * w;
-      }
-      return W * W - D;
-    }, { "trProtonWeight_y0to1_pT04" } );
-
   auto proton_axes = CorrelationAxes<float, ROOT::VecOps::RVec<float>, ROOT::VecOps::RVec<float>>{
     .axes_columns={ "centrality", "trProtonY", "trPt" },
     .axes=std::vector<Qn::AxisD>{
@@ -215,7 +195,6 @@ void run8_mc_proton_correlations( std::string list, std::string str_effieciency_
 
   auto proton_weight = Weight<std::vector<double>>{ "trProtonWeight" };
   auto proton_weight_y0_pT04 = Weight<std::vector<double>>{ "trProtonWeight_y0_pT04" };
-  auto u_pair_weight = Weight<double>{ "u_pair_weight" };
   auto qvector_weight = Weight<double>{ "One" };
 
   auto begin = std::chrono::steady_clock::now();
@@ -232,10 +211,18 @@ void run8_mc_proton_correlations( std::string list, std::string str_effieciency_
 
     .AddCorrelation( CorrelationDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton", "psi_rp"}, {1, 2} }, proton_weight, proton_axes)
     .AddCorrelation( CorrelationDecorator<uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton", "psi_rp"}, {1, 3} }, proton_weight, proton_axes)
-    
+
+    .AddCorrelation( CorrelationDecorator<uvector_t, qvector_t>{ std::vector<std::string>{ "pca_proton", "F1" }, { 1, 1 } }, proton_weight, proton_axes)
+    .AddCorrelation( CorrelationDecorator<uvector_t, qvector_t>{ std::vector<std::string>{ "pca_proton", "F2" }, { 1, 1 } }, proton_weight, proton_axes)
+    .AddCorrelation( CorrelationDecorator<uvector_t, qvector_t>{ std::vector<std::string>{ "pca_proton", "F3" }, { 1, 1 } }, proton_weight, proton_axes)
+
     .AddCorrelation( CorrelationDecorator<uvector_t, uvector_t>{ std::vector<std::string>{ "pca_proton", "F1_mod" }, { 1, 1 } }, proton_weight, proton_axes)
     .AddCorrelation( CorrelationDecorator<uvector_t, uvector_t>{ std::vector<std::string>{ "pca_proton", "F2_mod" }, { 1, 1 } }, proton_weight, proton_axes)
     .AddCorrelation( CorrelationDecorator<uvector_t, uvector_t>{ std::vector<std::string>{ "pca_proton", "F3_mod" }, { 1, 1 } }, proton_weight, proton_axes)
+
+    .AddCorrelation( CorrelationDecorator<uvector_t, qvector_t>{ std::vector<std::string>{ "F1_mod", "psi_rp" }, { 1, 1 } }, proton_weight, qvector_axes, Qn::Stat::WeightType::REFERENCE)
+    .AddCorrelation( CorrelationDecorator<uvector_t, qvector_t>{ std::vector<std::string>{ "F2_mod", "psi_rp" }, { 1, 1 } }, proton_weight, qvector_axes, Qn::Stat::WeightType::REFERENCE)
+    .AddCorrelation( CorrelationDecorator<uvector_t, qvector_t>{ std::vector<std::string>{ "F3_mod", "psi_rp" }, { 1, 1 } }, proton_weight, qvector_axes, Qn::Stat::WeightType::REFERENCE)
 
     .AddCorrelation( CorrelationDecorator<uvector_t, uvector_t, uvector_t>{ std::vector<std::string>{"pca_proton", "F1_mod", "F2_mod"}, {2, 1, 1} }, proton_weight, proton_axes)
     .AddCorrelation( CorrelationDecorator<uvector_t, uvector_t, uvector_t>{ std::vector<std::string>{"pca_proton", "F1_mod", "F3_mod"}, {2, 1, 1} }, proton_weight, proton_axes)
@@ -256,32 +243,7 @@ void run8_mc_proton_correlations( std::string list, std::string str_effieciency_
     .AddCorrelation( CovarianceDecorator<qvector_t>{ "Tpos", { 1 } }, qvector_weight, qvector_axes, Qn::Stat::WeightType::REFERENCE)
     .AddCorrelation( CovarianceDecorator<qvector_t>{ "Tneg", { 1 } }, qvector_weight, qvector_axes, Qn::Stat::WeightType::REFERENCE)
 
-    // Moments for Cov(u_y F_i,y, F_i,y^2) on the proton axes
-    // (centrality, y, pT).
-    .AddCorrelation( CorrelationMixedPowerDecorator<uvector_t, uvector_t>{ std::vector<std::string>{"pca_proton", "F1_mod"}, {1, 1}, {2, 2} }, proton_weight, proton_axes)
-    .AddCorrelation( CorrelationMixedPowerDecorator<uvector_t, uvector_t>{ std::vector<std::string>{"pca_proton", "F2_mod"}, {1, 1}, {2, 2} }, proton_weight, proton_axes)
-    .AddCorrelation( CorrelationMixedPowerDecorator<uvector_t, uvector_t>{ std::vector<std::string>{"pca_proton", "F3_mod"}, {1, 1}, {2, 2} }, proton_weight, proton_axes)
-
-    .AddCorrelation( CorrelationMixedPowerDecorator<uvector_t, uvector_t, uvector_t>{ std::vector<std::string>{"pca_proton", "F1_mod", "F2_mod"}, {1, 1, 1}, {2, 1, 1} }, proton_weight, proton_axes)
-    .AddCorrelation( CorrelationMixedPowerDecorator<uvector_t, uvector_t, uvector_t>{ std::vector<std::string>{"pca_proton", "F1_mod", "F3_mod"}, {1, 1, 1}, {2, 1, 1} }, proton_weight, proton_axes)
-    .AddCorrelation( CorrelationMixedPowerDecorator<uvector_t, uvector_t, uvector_t>{ std::vector<std::string>{"pca_proton", "F2_mod", "F3_mod"}, {1, 1, 1}, {2, 1,  1} }, proton_weight, proton_axes)
-
-    .AddCorrelation( CorrelationMixedPowerDecorator<uvector_t, uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton", "F1_mod", "psi_rp"}, {1, 1, 1}, {2, 1,  1} }, proton_weight, proton_axes)
-    .AddCorrelation( CorrelationMixedPowerDecorator<uvector_t, uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton", "F2_mod", "psi_rp"}, {1, 1, 1}, {2, 1,  1} }, proton_weight, proton_axes)
-    .AddCorrelation( CorrelationMixedPowerDecorator<uvector_t, uvector_t, qvector_t>{ std::vector<std::string>{"pca_proton", "F3_mod", "psi_rp"}, {1, 1, 1}, {2, 1,  1} }, proton_weight, proton_axes)
-
-    // Lower moments needed to form the joint cumulants
-    // kappa(u_x^2, F1_x, F3_x) and kappa(u_y^2, F1_y, F3_y).
-    // All of these use the same proton weight as the <u^2 F1 F3> moments,
-    // so the cumulant is a consistent per-proton average.
     .AddCorrelation( CorrelationPowerDecorator<uvector_t>{ std::vector<std::string>{"pca_proton"}, {1}, 2 }, proton_weight, proton_axes)
-    .AddCorrelation( CorrelationMixedPowerDecorator<uvector_t, uvector_t>{ std::vector<std::string>{"pca_proton", "F1_mod"}, {1, 1}, {2, 1} }, proton_weight, proton_axes)
-    .AddCorrelation( CorrelationMixedPowerDecorator<uvector_t, uvector_t>{ std::vector<std::string>{"pca_proton", "F3_mod"}, {1, 1}, {2, 1} }, proton_weight, proton_axes)
-    // Proton-weighted F1/F3 means and <F1 F3>; do not use the
-    // qvector-weighted F1_F3_x1x1 columns for the cumulant.
-    .AddCorrelation( CorrelationMixedPowerDecorator<uvector_t, uvector_t>{ std::vector<std::string>{"pca_proton", "F1_mod"}, {1, 1}, {0, 1} }, proton_weight, proton_axes)
-    .AddCorrelation( CorrelationMixedPowerDecorator<uvector_t, uvector_t>{ std::vector<std::string>{"pca_proton", "F3_mod"}, {1, 1}, {0, 1} }, proton_weight, proton_axes)
-    .AddCorrelation( CorrelationMixedPowerDecorator<uvector_t, uvector_t, uvector_t>{ std::vector<std::string>{"pca_proton", "F1_mod", "F3_mod"}, {1, 1, 1}, {0, 1, 1} }, proton_weight, proton_axes)
 
     .AddCorrelation( CorrelationDecorator<qvector_t, qvector_t>{ std::vector<std::string>{"F1", "psi_rp"}, {1, 1} }, qvector_weight, qvector_axes, Qn::Stat::WeightType::REFERENCE)
     .AddCorrelation( CorrelationDecorator<qvector_t, qvector_t>{ std::vector<std::string>{"F2", "psi_rp"}, {1, 1} }, qvector_weight, qvector_axes, Qn::Stat::WeightType::REFERENCE)
@@ -305,11 +267,6 @@ void run8_mc_proton_correlations( std::string list, std::string str_effieciency_
     .AddCorrelation( CorrelationDecorator<qvector_t>{ std::vector<std::string>{"ini_F1"}, {1} }, qvector_weight, qvector_axes, Qn::Stat::WeightType::REFERENCE)
     .AddCorrelation( CorrelationDecorator<qvector_t>{ std::vector<std::string>{"ini_F2"}, {1} }, qvector_weight, qvector_axes, Qn::Stat::WeightType::REFERENCE)
     .AddCorrelation( CorrelationDecorator<qvector_t>{ std::vector<std::string>{"ini_F3"}, {1} }, qvector_weight, qvector_axes, Qn::Stat::WeightType::REFERENCE)
-
-    .AddCorrelation( MeansDecorator<qvector_t>{ "u_pair_qvector", { 1 } }, u_pair_weight, qvector_axes )
-    .AddCorrelation( CorrelationDecorator<qvector_t, qvector_t, qvector_t>{ std::vector<std::string>{"u_pair_qvector", "F1", "F2"}, {1, 1, 1} }, u_pair_weight, qvector_axes )
-    .AddCorrelation( CorrelationDecorator<qvector_t, qvector_t, qvector_t>{ std::vector<std::string>{"u_pair_qvector", "F1", "F3"}, {1, 1, 1} }, u_pair_weight, qvector_axes )
-    .AddCorrelation( CorrelationDecorator<qvector_t, qvector_t, qvector_t>{ std::vector<std::string>{"u_pair_qvector", "F2", "F3"}, {1, 1, 1} }, u_pair_weight, qvector_axes )
   ;
 
   auto f_phi = []( std::vector<double> ux, std::vector<double> uy ){
